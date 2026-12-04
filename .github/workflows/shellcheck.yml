@@ -28,7 +28,7 @@ jobs:
       - name: Run ShellCheck on wireguard-install.sh (error only)
         run: shellcheck --severity=error wireguard-install.sh
 
-      - name: Lint: no sudo with process substitution in the docs
+      - name: "Lint: no sudo with process substitution in the docs"
         run: |
           set -euo pipefail
           # `sudo bash <(curl ...)` cannot work: <(...) becomes /dev/fd/N in
