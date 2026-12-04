@@ -11,11 +11,23 @@
 # All child scripts are downloaded to a temp file and executed so nothing
 # is left behind in the current working directory.
 #
-# One-liner:
+# One-liner, already root:
 #   bash <(curl -Ls --max-time 60 --retry 3 https://raw.githubusercontent.com/Namiz4n/VPNBox/refs/heads/main/main.sh)
+#
+# One-liner as a normal user with sudo -- download first, then run the file.
+# (sudo closes inherited file descriptors, so it cannot open the /dev/fd/N
+# behind the <(...) form above; do not put sudo in front of that form.)
+#   curl -fsSL --max-time 60 --retry 3 -o /tmp/vpnbox.sh \
+#     https://raw.githubusercontent.com/Namiz4n/VPNBox/refs/heads/main/main.sh
+#   sudo bash /tmp/vpnbox.sh
+#
+# Do not pipe this script into bash (curl ... | bash): the menu reads the
+# answer from stdin, which the pipe would occupy with the script itself.
 #
 # Override the repo ref used to fetch this repo's own child scripts:
 #   VPN_INSTALL_REF=my-branch bash <(curl -Ls --max-time 60 --retry 3 ...)
+# with sudo (the variable must come AFTER sudo, or sudo drops it):
+#   sudo VPN_INSTALL_REF=my-branch bash /tmp/vpnbox.sh
 
 set -uo pipefail
 
@@ -34,7 +46,10 @@ RAW_BASE="https://raw.githubusercontent.com/${REPO}/refs/heads/${REF}"
 # --- root check -------------------------------------------------------------
 if [[ "$(id -u)" -ne 0 ]]; then
     echo -e "${RED}Error: this script must be run as root.${NC}" >&2
-    echo "Try:  sudo bash $0" >&2
+    # One-line, copy-pasteable hint for the most common way people start the
+    # menu (piped from curl): $0 is then not a real file, so point at the URL.
+    echo -e "${YELLOW}Re-run as root — download first, then sudo bash:${NC}" >&2
+    echo "  curl -fsSL --max-time 60 --retry 3 -o /tmp/vpnbox.sh ${RAW_BASE}/main.sh && sudo bash /tmp/vpnbox.sh" >&2
     exit 1
 fi
 

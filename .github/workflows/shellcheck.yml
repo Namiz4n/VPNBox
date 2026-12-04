@@ -28,6 +28,42 @@ jobs:
       - name: Run ShellCheck on wireguard-install.sh (error only)
         run: shellcheck --severity=error wireguard-install.sh
 
+      - name: Lint: no sudo with process substitution in the docs
+        run: |
+          set -euo pipefail
+          # `sudo bash <(curl ...)` cannot work: <(...) becomes /dev/fd/N in
+          # the user's shell and sudo closes inherited fds, so the elevated
+          # bash cannot open it. `VAR=x sudo ...` is broken too (sudo resets
+          # the environment). The literals below are spelled through
+          # variables so this step does not match itself.
+          p1='sudo bash <('
+          p2='sudo bash -c "$(curl'
+          # This workflow file legitimately contains both literals above, so
+          # it is excluded; the README explains the bug without writing the
+          # literal, so it stays in the scan.
+          bad=""
+          while IFS= read -r f; do
+            if [[ "$f" == ".github/workflows/shellcheck.yml" ]]; then
+              continue
+            fi
+            if grep -qF -e "$p1" -e "$p2" -- "$f" 2>/dev/null; then
+              bad="$bad $f"
+            fi
+          done < <(git ls-files)
+          # Self-test: a planted line must be caught, or the grep is useless.
+          t="$(mktemp)"
+          printf '%s\n' "example: $p1 https://example.invalid/x.sh)" > "$t"
+          grep -qF -- "$p1" "$t" \
+            || { echo "::error::bootstrap-pattern lint self-test failed"; rm -f "$t"; exit 1; }
+          rm -f "$t"
+          if [[ -n "$bad" ]]; then
+            echo "::error::broken bootstrap pattern ('sudo bash <(' or 'sudo bash -c \"\$(curl') in:$bad"
+            # shellcheck disable=SC2086
+            grep -nF -e "$p1" -e "$p2" -- $bad || true
+            exit 1
+          fi
+          echo "OK: no 'sudo bash <(' / 'sudo bash -c \"\$(curl' pattern in tracked files."
+
   config-test:
     name: Config validation (ocserv)
     runs-on: ubuntu-latest

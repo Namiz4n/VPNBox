@@ -59,13 +59,26 @@ Everything lives in this repo. No external toolchains beyond stock `apt`. Each i
 
 ## Quick Start
 
-Prerequisites: a fresh **root** shell on **Debian** or **Ubuntu**.
+Prerequisites: **Debian** or **Ubuntu**, `curl` installed, and root access (every tool installs packages and edits system configuration).
+
+**Already root** — one line, nothing written to disk:
 
 ```bash
-sudo bash <(curl -Ls --max-time 60 --retry 3 https://raw.githubusercontent.com/Namiz4n/VPNBox/refs/heads/main/main.sh)
+bash <(curl -Ls --max-time 60 --retry 3 https://raw.githubusercontent.com/Namiz4n/VPNBox/refs/heads/main/main.sh)
 ```
 
-Pick a menu item. Each tool can also be run standalone:
+**A normal user with `sudo`** — download first, then run the file:
+
+```bash
+curl -fsSL --max-time 60 --retry 3 -o /tmp/vpnbox.sh https://raw.githubusercontent.com/Namiz4n/VPNBox/refs/heads/main/main.sh
+sudo bash /tmp/vpnbox.sh
+```
+
+> **Why the download-first form with `sudo`?** `<(...)` is expanded by *your* shell into `/dev/fd/N`, and `sudo` closes inherited file descriptors, so the elevated bash cannot open it (it dies with `No such file or directory`). Downloading to a file avoids that.
+>
+> **Do not pipe the script into bash** (`... | bash`): the menu reads your choices from stdin, and a pipe would feed it the script instead of your keyboard.
+
+Pick a menu item, or run a single tool directly from inside a checkout of this repository (the `tools/` commands below are relative paths; from a plain shell use menu items 3–8 instead):
 
 ```bash
 sudo bash tools/ocserv.sh        # guided install or management menu
@@ -76,11 +89,18 @@ sudo bash tools/gre.sh
 
 Run a tool with **no arguments** to hit the guided wizard (or the management menu when already installed). Power users can drive anything explicitly via subcommands; `-h` / `--help` prints usage.
 
-Override which ref the bootstrap fetches from:
+Use a different branch/ref for the child scripts `main.sh` downloads (`VPN_INSTALL_REF` only changes the ref used for those; the URL of `main.sh` itself stays the same):
 
 ```bash
-VPN_INSTALL_REF=my-topic-branch sudo bash <(curl -Ls --max-time 60 --retry 3 https://raw.githubusercontent.com/Namiz4n/VPNBox/refs/heads/main/main.sh)
+# as root
+VPN_INSTALL_REF=my-topic-branch bash <(curl -Ls --max-time 60 --retry 3 https://raw.githubusercontent.com/Namiz4n/VPNBox/refs/heads/main/main.sh)
+
+# with sudo: put the variable AFTER sudo, so it survives sudo's environment reset
+curl -fsSL --max-time 60 --retry 3 -o /tmp/vpnbox.sh https://raw.githubusercontent.com/Namiz4n/VPNBox/refs/heads/main/main.sh
+sudo VPN_INSTALL_REF=my-topic-branch bash /tmp/vpnbox.sh
 ```
+
+An assignment placed *before* `sudo` is applied to the `sudo` process only: `sudo` starts a fresh environment, so `main.sh` never sees the variable.
 
 ---
 
