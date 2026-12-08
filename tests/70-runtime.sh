@@ -89,7 +89,7 @@ wg_gen() {
         VPNBOX_WG_MTU=1420
         VPNBOX_DNS=none
         VPNBOX_WG_IPV6=""
-        PUBLIC_ADDRESS=10.77.0.1
+        PUBLIC_ADDRESS=192.0.2.1
         wg_gen_keypair
         server_priv="$WG_PRIV"
         printf "%s" "$WG_PUB" >"'"${SBX}/server.pub"'"
@@ -147,14 +147,17 @@ elif ((strip_rc > 0)); then
     cat "${SBX}/strip.err" >&2
 fi
 
-# veth pair between the namespaces.
+# veth pair between the namespaces. The transport subnet (TEST-NET-1) is
+# deliberately different from the tunnel subnet: the server's advertised
+# address is its transport address, exactly as on a VPS, and reusing the
+# tunnel subnet here would make both routes overlap and the test meaningless.
 ip link add veth-s type veth peer name veth-c
 ip link set veth-s netns vpnbxsrv
 ip link set veth-c netns vpnbxcli
-ns_srv ip addr add 10.77.0.1/24 dev veth-s
+ns_srv ip addr add 192.0.2.1/24 dev veth-s
 ns_srv ip link set veth-s up
 ns_srv ip link set lo up
-ns_cli ip addr add 10.77.0.2/24 dev veth-c
+ns_cli ip addr add 192.0.2.2/24 dev veth-c
 ns_cli ip link set veth-c up
 ns_cli ip link set lo up
 
@@ -229,14 +232,21 @@ export VPNBOX_OVPN_DIR="${SBX}/serverconf"
 mkdir -p "$VPNBOX_OVPN_PKI" "$VPNBOX_OVPN_TLS_DIR" "$VPNBOX_OVPN_DIR"          "${VPNBOX_ETC_DIR}/openvpn/clients"
 
 ovpn_gen() {
+    # The instances listen on the veth address, not on loopback: the client
+    # lives in its own namespace and must reach the server's transport
+    # address, like a real VPS. `local` is a bind option and appears only in
+    # this test; the module itself never sets one.
     VPNBOX_TEST_NO_DISPATCH=1 VPNBOX_TEST_ROOT=1 \
     VPNBOX_ETC_DIR="$VPNBOX_ETC_DIR" VPNBOX_STATE_DIR="$VPNBOX_STATE_DIR" \
     bash -c '
+        set -e
         . "'"$ROOT"'/dist/openvpn.sh"
         ovpn_init_pki
-        ovpn_render_server "$VPNBOX_OVPN_IFACE_UDP" >"$VPNBOX_OVPN_DIR/vpnbox-udp.conf"
-        ovpn_render_server "$VPNBOX_OVPN_IFACE_TCP" >"$VPNBOX_OVPN_DIR/vpnbox-tcp.conf"
-        PUBLIC_ADDRESS=127.0.0.1
+        ovpn_render_server "$VPNBOX_OVPN_IFACE_UDP" \
+            | sed "s/^proto udp$/proto udp\nlocal 192.0.2.1/" >"$VPNBOX_OVPN_DIR/vpnbox-udp.conf"
+        ovpn_render_server "$VPNBOX_OVPN_IFACE_TCP" \
+            | sed "s/^proto tcp$/proto tcp\nlocal 192.0.2.1/" >"$VPNBOX_OVPN_DIR/vpnbox-tcp.conf"
+        PUBLIC_ADDRESS=192.0.2.1
         ovpn_add_client offline
     ' >>"${SBX}/ovpn-gen.log" 2>&1
 }
@@ -277,7 +287,9 @@ ovpn_boot() {
 ovpn_boot udp "${VPNBOX_OVPN_DIR}/vpnbox-udp.conf" "${SBX}/openvpn-udp.log"
 ovpn_boot tcp "${VPNBOX_OVPN_DIR}/vpnbox-tcp.conf" "${SBX}/openvpn-tcp.log"
 
-# Client profile against the running UDP server.
+# Client profile against the running UDP server. The profile must point at
+# the server namespace's transport address; 127.0.0.1 would be the client's
+# own loopback once it is started in its own namespace.
 profile="${VPNBOX_ETC_DIR}/openvpn/clients/offline.ovpn"
 if [[ -s "$profile" ]]; then
     pass "module wrote the client .ovpn"
