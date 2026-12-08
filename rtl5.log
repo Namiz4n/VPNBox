@@ -1,0 +1,140 @@
+﻿2026-12-08T14:53:45.6824296Z Current runner version: '2.338.2'
+2026-12-08T14:53:45.6842452Z ##[group]Runner Image Provisioner
+2026-12-08T14:53:45.6843087Z Hosted Compute Agent
+2026-12-08T14:53:45.6843558Z Version: 20261111.635
+2026-12-08T14:53:45.6844006Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-08T14:53:45.6844713Z Build Date: 2026-11-11T01:49:01Z
+2026-12-08T14:53:45.6845263Z Worker ID: {4d90475a-a1ae-4328-b16a-720d87025d61}
+2026-12-08T14:53:45.6845781Z Region: us-west-2
+2026-12-08T14:53:45.6846186Z Cloud: AWS
+2026-12-08T14:53:45.6846634Z ##[endgroup]
+2026-12-08T14:53:45.6847609Z ##[group]Operating System
+2026-12-08T14:53:45.6848101Z Ubuntu
+2026-12-08T14:53:45.6848485Z 26.04.1
+2026-12-08T14:53:45.6848851Z LTS
+2026-12-08T14:53:45.6849225Z ##[endgroup]
+2026-12-08T14:53:45.6849628Z ##[group]Runner Image
+2026-12-08T14:53:45.6850257Z Image: ubuntu-26.04
+2026-12-08T14:53:45.6850679Z Version: 20261129.15.1
+2026-12-08T14:53:45.6851628Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-08T14:53:45.6852736Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+2026-12-08T14:53:45.6853430Z ##[endgroup]
+2026-12-08T14:53:45.6854474Z ##[group]GITHUB_TOKEN Permissions
+2026-12-08T14:53:45.6856135Z Contents: read
+2026-12-08T14:53:45.6856562Z Metadata: read
+2026-12-08T14:53:45.6857020Z ##[endgroup]
+2026-12-08T14:53:45.6858490Z Secret source: Actions
+2026-12-08T14:53:45.6859139Z Cache mode: write
+2026-12-08T14:53:45.6859612Z Prepare workflow directory
+2026-12-08T14:53:45.7162271Z Prepare all required actions
+2026-12-08T14:53:45.7213701Z Getting action download info
+2026-12-08T14:53:46.0295553Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-08T14:53:48.1728171Z Complete job name: Functional (WireGuard netns + OpenVPN client)
+2026-12-08T14:53:48.2194394Z ##[group]Checking docker version
+2026-12-08T14:53:48.2205209Z ##[command]/usr/bin/docker version --format '{{.Server.APIVersion}}'
+2026-12-08T14:53:50.0361137Z '1.54'
+2026-12-08T14:53:50.0372903Z Docker daemon API version: '1.54'
+2026-12-08T14:53:50.0373505Z ##[command]/usr/bin/docker version --format '{{.Client.APIVersion}}'
+2026-12-08T14:53:50.0501230Z '1.54'
+2026-12-08T14:53:50.0509192Z Docker client API version: '1.54'
+2026-12-08T14:53:50.0513948Z ##[endgroup]
+2026-12-08T14:53:50.0515532Z ##[group]Clean up resources from previous jobs
+2026-12-08T14:53:50.0519311Z ##[command]/usr/bin/docker ps --all --quiet --no-trunc --filter "label=9799f0"
+2026-12-08T14:53:50.0638719Z ##[command]/usr/bin/docker network prune --force --filter "label=9799f0"
+2026-12-08T14:53:50.0742313Z ##[endgroup]
+2026-12-08T14:53:50.0742843Z ##[group]Create local container network
+2026-12-08T14:53:50.0751375Z ##[command]/usr/bin/docker network create --label 9799f0 github_network_2d67d15331ef4dbdbab45130500c2488
+2026-12-08T14:53:50.1073598Z bfe02a9c1b09207a3d15e3da4865e87c43fe16c453c319815a6f826c5182f22a
+2026-12-08T14:53:50.1086641Z ##[endgroup]
+2026-12-08T14:53:50.1112718Z ##[group]Starting job container
+2026-12-08T14:53:50.1135179Z ##[command]/usr/bin/docker pull ubuntu:24.04
+2026-12-08T14:53:50.8331661Z 24.04: Pulling from library/ubuntu
+2026-12-08T14:53:51.0396152Z 245c91b0e5fd: Pulling fs layer
+2026-12-08T14:53:51.3264231Z 245c91b0e5fd: Download complete
+2026-12-08T14:53:51.4263112Z 76ff2a55b4b8: Download complete
+2026-12-08T14:53:51.7785161Z 245c91b0e5fd: Pull complete
+2026-12-08T14:53:51.7786320Z Digest: sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+2026-12-08T14:53:51.7787384Z Status: Downloaded newer image for ubuntu:24.04
+2026-12-08T14:53:51.7787895Z docker.io/library/ubuntu:24.04
+2026-12-08T14:53:51.7877418Z ##[command]/usr/bin/docker create --name 292f65a7579049e2a299a1bc7273f820_ubuntu2404_e2069c --label 9799f0 --workdir /__w/VPNBox/VPNBox --network github_network_2d67d15331ef4dbdbab45130500c2488 --privileged -e "HOME=/github/home" -e GITHUB_ACTIONS=true -e CI=true -v "/var/run/docker.sock":"/var/run/docker.sock" -v "/home/runner/work":"/__w" -v "/home/runner/actions-runner/cached/2.338.2/externals":"/__e":ro -v "/home/runner/work/_temp":"/__w/_temp" -v "/home/runner/work/_actions":"/__w/_actions" -v "/opt/hostedtoolcache":"/__t" -v "/home/runner/work/_temp/_github_home":"/github/home" -v "/home/runner/work/_temp/_github_workflow":"/github/workflow" --entrypoint "tail" ubuntu:24.04 "-f" "/dev/null"
+2026-12-08T14:53:51.8912034Z cdeff27c9856497d5595cbd4a18188e770ac34332d15e0fdff3a72f921249063
+2026-12-08T14:53:51.8930495Z ##[command]/usr/bin/docker start cdeff27c9856497d5595cbd4a18188e770ac34332d15e0fdff3a72f921249063
+2026-12-08T14:53:52.4684182Z cdeff27c9856497d5595cbd4a18188e770ac34332d15e0fdff3a72f921249063
+2026-12-08T14:53:52.4699492Z ##[command]/usr/bin/docker ps --all --filter id=cdeff27c9856497d5595cbd4a18188e770ac34332d15e0fdff3a72f921249063 --filter status=running --no-trunc --format "{{.ID}} {{.Status}}"
+2026-12-08T14:53:52.4846687Z cdeff27c9856497d5595cbd4a18188e770ac34332d15e0fdff3a72f921249063 Up Less than a second
+2026-12-08T14:53:52.4860724Z ##[command]/usr/bin/docker inspect --format "{{range .Config.Env}}{{println .}}{{end}}" cdeff27c9856497d5595cbd4a18188e770ac34332d15e0fdff3a72f921249063
+2026-12-08T14:53:52.4959664Z HOME=/github/home
+2026-12-08T14:53:52.4959924Z GITHUB_ACTIONS=true
+2026-12-08T14:53:52.4960553Z CI=true
+2026-12-08T14:53:52.4967342Z PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+2026-12-08T14:53:52.4973245Z ##[endgroup]
+2026-12-08T14:53:52.4980002Z ##[group]Waiting for all services to be ready
+2026-12-08T14:53:52.4981823Z ##[endgroup]
+2026-12-08T14:53:52.5206414Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-08T14:53:52.5206900Z with:
+2026-12-08T14:53:52.5207150Z   repository: Namiz4n/VPNBox
+2026-12-08T14:53:52.5209269Z   token: ***
+2026-12-08T14:53:52.5209517Z   ssh-strict: true
+2026-12-08T14:53:52.5209772Z   ssh-user: git
+2026-12-08T14:53:52.5210013Z   persist-credentials: true
+2026-12-08T14:53:52.5210516Z   clean: true
+2026-12-08T14:53:52.5210789Z   sparse-checkout-cone-mode: true
+2026-12-08T14:53:52.5211063Z   fetch-depth: 1
+2026-12-08T14:53:52.5211270Z   fetch-tags: false
+2026-12-08T14:53:52.5211520Z   show-progress: true
+2026-12-08T14:53:52.5211745Z   lfs: false
+2026-12-08T14:53:52.5211953Z   submodules: false
+2026-12-08T14:53:52.5212206Z   set-safe-directory: true
+2026-12-08T14:53:52.5212460Z   allow-unsafe-pr-checkout: false
+2026-12-08T14:53:52.5212888Z env:
+2026-12-08T14:53:52.5213108Z   DEBIAN_FRONTEND: noninteractive
+2026-12-08T14:53:52.5213370Z ##[endgroup]
+2026-12-08T14:53:52.5261914Z ##[command]/usr/bin/docker exec  cdeff27c9856497d5595cbd4a18188e770ac34332d15e0fdff3a72f921249063 sh -c "cat /etc/*release | grep ^ID"
+2026-12-08T14:53:55.7539846Z Syncing repository: Namiz4n/VPNBox
+2026-12-08T14:53:55.7541294Z ##[group]Getting Git version info
+2026-12-08T14:53:55.7541639Z Working directory is '/__w/VPNBox/VPNBox'
+2026-12-08T14:53:55.7542191Z ##[endgroup]
+2026-12-08T14:53:55.7542454Z Deleting the contents of '/__w/VPNBox/VPNBox'
+2026-12-08T14:53:55.7542840Z The repository will be downloaded using the GitHub REST API
+2026-12-08T14:53:55.7543247Z To create a local Git repository instead, add Git 2.18 or higher to the PATH
+2026-12-08T14:53:55.7543610Z Downloading the archive
+2026-12-08T14:53:56.2437635Z Writing archive to disk
+2026-12-08T14:53:56.2444408Z Extracting the archive
+2026-12-08T14:53:56.2511178Z [command]/usr/bin/tar xz --warning=no-unknown-keyword --overwrite -C /__w/VPNBox/VPNBox/8e5a0e51-e1d9-4f1b-a4c6-34270ffeb895 -f /__w/VPNBox/VPNBox/8e5a0e51-e1d9-4f1b-a4c6-34270ffeb895.tar.gz
+2026-12-08T14:53:56.2584706Z Resolved version Namiz4n-VPNBox-4cdd7c5
+2026-12-08T14:53:56.4324772Z ##[group]Run set -euo pipefail
+2026-12-08T14:53:56.4325216Z [36;1mset -euo pipefail[0m
+2026-12-08T14:53:56.4325502Z [36;1mapt-get update -qq[0m
+2026-12-08T14:53:56.4325908Z [36;1mapt-get install -y -qq wireguard-tools openvpn openssl iproute2 \[0m
+2026-12-08T14:53:56.4326285Z [36;1m  iputils-ping procps >/dev/null[0m
+2026-12-08T14:53:56.4326704Z [36;1mwg --version[0m
+2026-12-08T14:53:56.4326979Z [36;1mopenvpn --version | head -1[0m
+2026-12-08T14:53:56.4331137Z shell: bash --noprofile --norc -e -o pipefail {0}
+2026-12-08T14:53:56.4331482Z env:
+2026-12-08T14:53:56.4331715Z   DEBIAN_FRONTEND: noninteractive
+2026-12-08T14:53:56.4331961Z ##[endgroup]
+2026-12-08T14:54:02.3216825Z debconf: delaying package configuration, since apt-utils is not installed
+2026-12-08T14:54:02.9252942Z wireguard-tools v1.0.20210914 - https://git.zx2c4.com/wireguard-tools/
+2026-12-08T14:54:02.9264008Z OpenVPN 2.6.19 x86_64-pc-linux-gnu [SSL (OpenSSL)] [LZO] [LZ4] [EPOLL] [PKCS11] [MH/PKTINFO] [AEAD] [DCO]
+2026-12-08T14:54:02.9322174Z ##[group]Run bash tests/70-runtime.sh
+2026-12-08T14:54:02.9322502Z [36;1mbash tests/70-runtime.sh[0m
+2026-12-08T14:54:02.9322939Z shell: bash --noprofile --norc -e -o pipefail {0}
+2026-12-08T14:54:02.9323284Z env:
+2026-12-08T14:54:02.9323491Z   DEBIAN_FRONTEND: noninteractive
+2026-12-08T14:54:02.9323862Z ##[endgroup]
+2026-12-08T14:54:02.9765037Z ok   module rendered the WireGuard server config
+2026-12-08T14:54:02.9765626Z ok   server key pair generated
+2026-12-08T14:54:02.9816339Z FAIL wg-quick strip rejected the module's server config
+2026-12-08T14:54:02.9821601Z /usr/bin/wg-quick: line 40: /tmp/vpnbox-test.I8ghby/wg0.conf: Permission denied
+2026-12-08T14:54:02.9823014Z 
+2026-12-08T14:54:02.9823274Z 70-runtime.sh: 2 passed, 1 failed, 0 skipped
+2026-12-08T14:54:02.9965073Z ##[error]Process completed with exit code 1.
+2026-12-08T14:54:03.0074229Z Post job cleanup.
+2026-12-08T14:54:03.0081923Z ##[command]/usr/bin/docker exec  cdeff27c9856497d5595cbd4a18188e770ac34332d15e0fdff3a72f921249063 sh -c "cat /etc/*release | grep ^ID"
+2026-12-08T14:54:03.1242258Z Stop and remove container: 292f65a7579049e2a299a1bc7273f820_ubuntu2404_e2069c
+2026-12-08T14:54:03.1248546Z ##[command]/usr/bin/docker rm --force cdeff27c9856497d5595cbd4a18188e770ac34332d15e0fdff3a72f921249063
+2026-12-08T14:54:03.2342490Z cdeff27c9856497d5595cbd4a18188e770ac34332d15e0fdff3a72f921249063
+2026-12-08T14:54:03.2365209Z Remove container network: github_network_2d67d15331ef4dbdbab45130500c2488
+2026-12-08T14:54:03.2368569Z ##[command]/usr/bin/docker network rm github_network_2d67d15331ef4dbdbab45130500c2488
+2026-12-08T14:54:03.3036712Z github_network_2d67d15331ef4dbdbab45130500c2488
+2026-12-08T14:54:03.3096766Z Cleaning up orphan processes

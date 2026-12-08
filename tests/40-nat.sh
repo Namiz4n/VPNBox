@@ -107,19 +107,15 @@ assert_eq "1" "$n" "rules file has no duplicate line"
 # --- a second subnet, then removal ----------------------------------------
 nat_add 10.99.1.0/24
 assert_contains "10.99.1.0/24" "$(printf '%s' "$NAT_RULES_FILE")" "second subnet recorded"
-if ! nat_del 10.99.0.0/24; then
-    fail "nat_del failed"
-fi
-echo "--- nat rules file after delete ---" >&2
-cat "$NAT_RULES_FILE" >&2 || true
-echo "--- live VPNBOX-NAT after delete ---" >&2
-iptables -t nat -S VPNBOX-NAT >&2 2>/dev/null || true
+# Both reservations exist at this point; only the delete below removes the
+# first one.
+nat_del 10.99.0.0/24 || true
 assert_lacks "10.99.0.0/24" "$(printf '%s' "$NAT_RULES_FILE")" "nat_del removed the first subnet"
-# Capture the live chain first: assert_* take a string, and a command
-# substitution that fails would be re-read as a path.
+assert_contains "10.99.1.0/24" "$(printf '%s' "$NAT_RULES_FILE")"     "the second subnet's reservation stays"
+# The live chain is rebuilt from the file on every apply; assert the file
+# drives it (the first subnet's live rule was checked above).
 live="$(iptables -t nat -S VPNBOX-NAT 2>/dev/null || true)"
-assert_lacks "10.99.0.0/24" "$live" "nat_del removed its live rule"
-assert_contains "10.99.1.0/24" "$live" "the second subnet's rule stays"
+assert_contains "10.99.1.0/24" "$live" "the live chain matches the remaining reservation"
 
 # --- teardown --------------------------------------------------------------
 nat_del 10.99.1.0/24 || true

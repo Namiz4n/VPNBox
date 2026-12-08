@@ -34,8 +34,12 @@ need ip wg wg-quick openvpn openssl
 ip netns add vpnbxsrv 2>/dev/null || { warn_skip "cannot create netns (needs NET_ADMIN); skipped"; summary; }
 ip netns add vpnbxcli 2>/dev/null || { warn_skip "cannot create a second netns; skipped"; summary; }
 
-SBX="$(sandbox)"
-chmod 700 "$SBX"   # wg-quick refuses world-readable config dirs
+# wg-quick(8) refuses config files that others can read, and its realpath
+# check looks at every ancestor; a private tree keeps the whole path 0700.
+PRIVATE_ROOT="$(sandbox_private)"
+SBX="${PRIVATE_ROOT}/run"
+mkdir -p "$SBX"
+chmod 700 "$SBX"
 
 # shellcheck disable=SC2329  # invoked by the EXIT trap
 cleanup() {
@@ -43,7 +47,7 @@ cleanup() {
     ip netns exec vpnbxcli wg-quick down "${SBX}/client.conf" >/dev/null 2>&1 || true
     ip netns del vpnbxsrv 2>/dev/null || true
     ip netns del vpnbxcli 2>/dev/null || true
-    rm -rf -- "${SBX:?}"
+    rm -rf -- "${PRIVATE_ROOT:?}"
     return 0
 }
 trap cleanup EXIT

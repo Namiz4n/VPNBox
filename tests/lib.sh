@@ -88,10 +88,25 @@ has() { command -v "$1" >/dev/null 2>&1; }
 
 # sandbox -- a scratch etc/state pair exported for one module run.
 # Prints the root of the sandbox. Caller removes it.
+# The template stays inside mktemp's writable area; callers that hand the
+# path to a tool which checks directory permissions (wg-quick) use
+# sandbox_private instead.
 sandbox() {
     local d
     d="$(mktemp -d "${TMPDIR:-/tmp}/vpnbox-test.XXXXXX")"
     printf '%s' "$d"
+}
+
+# sandbox_private -- like sandbox, but created directly under a 0700
+# temporary directory (so every ancestor is private too).
+sandbox_private() {
+    local base d
+    base="$(mktemp -d "${TMPDIR:-/tmp}/vpnbox-private.XXXXXX")"
+    chmod 700 "$base"
+    d="${base}/run"
+    mkdir -p "$d"
+    chmod 700 "$d"
+    printf '%s' "${base}"
 }
 
 # run_bundle BUNDLE ARGS... -- execute a dist bundle against the sandbox,
