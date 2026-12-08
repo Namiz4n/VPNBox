@@ -273,13 +273,15 @@ What the automated tests prove (every job in `.github/workflows/ci.yml`):
 - WireGuard configs are accepted by the real `wg-quick strip`; OpenVPN server
   configs reach `Initialization Sequence Completed` in privileged containers on
   every supported release.
-- WireGuard handshakes and pings in both directions between two network
-  namespaces using only the module's generated configs; the generated `.ovpn`
-  connects to the UDP instance.
+- WireGuard comes up with `wg-quick` in two network namespaces from the
+  module's own configs, completes a handshake and pings in both directions.
+- The generated `.ovpn` connects to the running UDP instance and reaches
+  `Initialization Sequence Completed`; the TCP instance is started and
+  initializes, but the profile's TCP fallback is not yet driven end-to-end.
 
 What still needs a real VPS: long-running stability, NAT traversal through a
-provider's network, and the OpenVPN TCP instance behind a proxy. Run everything
-on a throwaway VPS, never on a production server first.
+provider's network, and the OpenVPN TCP fallback behind a proxy that blocks
+UDP. Run everything on a throwaway VPS, never on a production server first.
 
 ---
 
