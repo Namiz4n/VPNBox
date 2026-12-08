@@ -82,6 +82,14 @@ require_not_piped() {
 # command_exists NAME
 command_exists() { command -v "$1" >/dev/null 2>&1; }
 
+# validate_client_name NAME -- DNS-label-ish, safe as a filename.
+validate_client_name() {
+    local name="$1"
+    [[ "$name" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,62}$ ]] \
+        || die "Client name '${name}' is invalid. Allowed: letters, digits, '_', '.', '-'; must not start with '.' or '-'."
+    [[ "$name" != "server" ]] || die "The name 'server' is reserved."
+}
+
 #Guard an rm -rf target: absolute, non-empty, not "/", under a prefix.
 safe_rm_rf() {
     local path="$1" prefix="$2"

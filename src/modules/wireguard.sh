@@ -332,14 +332,6 @@ wg_add_client() {
     info "Profile: ${file}   (also printed by: show-client ${name})"
 }
 
-# validate_client_name NAME -- DNS-label-ish, safe as a filename.
-validate_client_name() {
-    local name="$1"
-    [[ "$name" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,62}$ ]] \
-        || die "Client name '${name}' is invalid. Allowed: letters, digits, '_', '.', '-'; must not start with '.' or '-'."
-    [[ "$name" != "server" ]] || die "The name 'server' is reserved."
-}
-
 # wg_del_client NAME
 wg_del_client() {
     local name="$1" file tmp

@@ -70,18 +70,19 @@ wait_for_line() {
 }
 
 # --- WireGuard -------------------------------------------------------------
-# Fill a scratch state directory exactly like an install would, using the
-# module's own renderers, then drive wg-quick with the results.
+# Build both configs through the module's own assembly path: the server key
+# pair, the clients.tsv row and the peer stanza (wg_append_client +
+# wg_render_full_server) are the calls add-client makes, and the client
+# profile is the same renderer that writes a client file. Nothing reads a
+# key file back into a tool, so the test depends only on the configs.
 export VPNBOX_ETC_DIR="${SBX}/etc" VPNBOX_STATE_DIR="${SBX}/state"
-mkdir -p "${SBX}/etc/wireguard" "${SBX}/state/wireguard" "${SBX}/clients"
+mkdir -p "${SBX}/etc/wireguard" "${SBX}/state/wireguard"
 
 wg_gen() {
-    # params: OUT_FILE MODE(server|client) [SERVER_PUB]
-    # $3 is only consulted in client mode; default it for set -u.
-    local server_pub="${3:-}"
     VPNBOX_TEST_NO_DISPATCH=1 VPNBOX_TEST_ROOT=1 \
     VPNBOX_ETC_DIR="$VPNBOX_ETC_DIR" VPNBOX_STATE_DIR="$VPNBOX_STATE_DIR" \
     bash -c '
+        set -e
         . "'"$ROOT"'/dist/wireguard.sh"
         VPNBOX_WG_PORT=51999
         VPNBOX_WG_SUBNET=10.77.0.0/24
@@ -89,34 +90,33 @@ wg_gen() {
         VPNBOX_DNS=none
         VPNBOX_WG_IPV6=""
         PUBLIC_ADDRESS=10.77.0.1
-        case "'"$2"'" in
-            server)
-                wg_gen_keypair
-                printf "%s" "$WG_PUB" >"'"${SBX}/server.pub"'"
-                wg_render_full_server "$WG_PRIV" >"'"$1"'"
-                ;;
-            client)
-                wg_gen_keypair
-                printf "%s" "$WG_PUB" >"'"${SBX}/client.pub"'"
-                wg genpsk >"'"${SBX}/client.psk"'"
-                wg_render_client client "$WG_PRIV" "'"$server_pub"'" \
-                    "$(cat '"${SBX}/client.psk"')" 10.77.0.2 "" >"'"$1"'"
-                ;;
-        esac
+        wg_gen_keypair
+        server_priv="$WG_PRIV"
+        printf "%s" "$WG_PUB" >"'"${SBX}/server.pub"'"
+        wg_gen_keypair
+        client_priv="$WG_PRIV"
+        printf "%s" "$WG_PUB" >"'"${SBX}/client.pub"'"
+        psk="$(wg genpsk)"
+        ensure_dir "$VPNBOX_WG_STATE" 0700
+        wg_append_client lab 10.77.0.2 "" "$WG_PUB" "$psk"
+        wg_render_full_server "$server_priv" >"'"${SBX}/wg0.conf"'"
+        wg_render_client lab "$client_priv" \
+            "$(cat '"${SBX}/server.pub"')" "$psk" 10.77.0.2 "" \
+            >"'"${SBX}/client.conf"'"
     ' >"${SBX}/gen.log" 2>&1
 }
 
-if ! wg_gen "${SBX}/wg0.conf" server; then
-    fail "module could not render the WireGuard server config"
+if ! wg_gen; then
+    fail "module could not render the WireGuard configs"
     cat "${SBX}/gen.log" >&2
     summary
 fi
-chmod 600 "${SBX}/wg0.conf" 2>/dev/null || true
-pass "module rendered the WireGuard server config"
-if [[ -s "${SBX}/server.pub" ]]; then
-    pass "server key pair generated"
+chmod 600 "${SBX}/wg0.conf" "${SBX}/client.conf"
+pass "module rendered the WireGuard server config and client profile"
+if [[ -s "${SBX}/server.pub" && -s "${SBX}/client.pub" ]]; then
+    pass "server and client key pairs generated"
 else
-    fail "no server key pair"
+    fail "missing key pair"
 fi
 
 # wg-quick is a bash script. Running it as `/usr/bin/wg-quick ...` goes
@@ -133,11 +133,13 @@ if ((strip_rc == 0)); then
     pass "wg-quick strip accepted the module's server config"
     # wg-quick(8) keeps Address in the stripped copy (it is applied by
     # wg-quick on up, stripped out by syncconf); what must appear is the
-    # wg(8) key material and the listen port, and no wg-quick-only DNS.
+    # wg(8) key material, the listen port and the peer's preshared key.
     assert_contains 'PrivateKey' "${SBX}/wg0.stripped" \
         "strip output keeps the wg(8) key material"
     assert_contains 'ListenPort' "${SBX}/wg0.stripped" \
         "strip output keeps ListenPort"
+    assert_contains 'PresharedKey' "${SBX}/wg0.stripped" \
+        "strip output keeps the client's preshared key"
     assert_lacks 'DNS' "${SBX}/wg0.stripped" \
         "strip output is wg(8) syntax (no wg-quick keys)"
 elif ((strip_rc > 0)); then
@@ -169,27 +171,15 @@ fi
 assert_eq "51999" "$(ns_srv wg show wg0 listen-port 2>/dev/null)" \
     "server listens on the configured port"
 server_pub="$(ns_srv wg show wg0 public-key 2>/dev/null || true)"
-if [[ -n "$server_pub" ]]; then
+if [[ -n "$server_pub" && "$server_pub" == "$(cat "${SBX}/server.pub")" ]]; then
     pass "server interface has the generated public key"
 else
-    fail "server interface has no public key"
+    fail "server interface has no/other public key"
 fi
-
-# Module-rendered client profile, in the client namespace.
-if ! wg_gen "${SBX}/client.conf" client "$server_pub"; then
-    fail "module could not render the client profile"
-    cat "${SBX}/gen.log" >&2
+if ns_srv wg show wg0 peers 2>/dev/null | grep -qxF "$(cat "${SBX}/client.pub")"; then
+    pass "server config carries the client as a peer"
 else
-    pass "module rendered the client profile"
-fi
-chmod 600 "${SBX}/client.conf"
-
-if ns_srv wg set wg0 peer "$(cat "${SBX}/client.pub")" \
-    preshared-key "${SBX}/client.psk" allowed-ips 10.77.0.2/32 2>"${SBX}/set.err"; then
-    pass "server accepted the client as a peer"
-else
-    fail "wg set peer failed"
-    cat "${SBX}/set.err" >&2
+    fail "server has no peer for the client"
 fi
 
 if ns_cli bash "$WGQ" up "${SBX}/client.conf" >"${SBX}/cli-up.log" 2>&1; then
