@@ -980,8 +980,11 @@ nat_add() {
     is_ipv4_cidr "$cidr" || die "nat_add: '${cidr}' is not a valid IPv4 CIDR."
     ensure_dir "$VPNBOX_ETC" 0755
     tmp="$(mktemp "${NAT_RULES_FILE}.XXXXXX")"
-    { [[ -f "$NAT_RULES_FILE" ]] && cat "$NAT_RULES_FILE"; } \
-        | awk -F'\t' -v n="$cidr" '$1 != n' >"$tmp"
+    if [[ -f "$NAT_RULES_FILE" ]]; then
+        awk -F'\t' -v n="$cidr" '$1 != n' "$NAT_RULES_FILE" >"$tmp"
+    else
+        : >"$tmp"
+    fi
     printf '%s\t%s\n' "$cidr" "$(nat_iface)" >>"$tmp"
     mv -f -- "$tmp" "$NAT_RULES_FILE"
     nat_install_unit

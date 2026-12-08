@@ -9,16 +9,32 @@ set -uo pipefail
 # The driver is a small script that sources the bundle and prints markers.
 # It runs under a pty via `script -qec` (util-linux) or python's pty module.
 driver() {
-    cat >"${SBX}/driver.sh" <<'EOS'
+    # Sourcing carries no positional parameters, so the bundle path is baked
+    # in here instead of being passed as $1 (the placeholder is filled in at
+    # generation time).
+    cat >"${SBX}/driver.sh" <<EOS
 # shellcheck shell=bash
-VPNBOX_TEST_NO_DISPATCH=1 . "$1"
-out_ask="$(ask "Name" "default-name")"
-out_yn="$(ask_yes_no "Continue" "y")"
-out_choice="$(ask_choice "DNS" 2 "one" "two" "three")"
-printf 'ASK=<%s>\n' "$out_ask"
-printf 'YN=<%s>\n' "$out_yn"
-printf 'CHOICE=<%s>\n' "$out_choice"
+cd "@@ROOT@" || exit 1
+# shellcheck disable=SC1090
+VPNBOX_TEST_NO_DISPATCH=1 . ./dist/vpnbox.sh
+out_ask="\$(ask "Name" "default-name")"
+out_yn="\$(ask_yes_no "Continue" "y")"
+out_choice="\$(ask_choice "DNS" 2 "one" "two" "three")"
+printf 'ASK=<%s>\n' "\$out_ask"
+printf 'YN=<%s>\n' "\$out_yn"
+printf 'CHOICE=<%s>\n' "\$out_choice"
 EOS
+    # Bake the absolute path in at generation time (no metacharacters used
+    # by the pattern beyond '|', which the replacement escapes).
+    python3 - "${SBX}/driver.sh" "$ROOT" <<'EOP' 2>/dev/null \
+        || sed -i "s|@@ROOT@@|${ROOT//|/\\|}|" "${SBX}/driver.sh"
+import sys
+path, root = sys.argv[1], sys.argv[2]
+with open(path, encoding="utf-8") as fh:
+    text = fh.read()
+with open(path, "w", encoding="utf-8", newline="\n") as fh:
+    fh.write(text.replace("@@ROOT@@", root))
+EOP
 }
 
 # run_pty SCRIPT [INPUT...] -- run under a pty, feeding lines on stdin.
@@ -30,27 +46,40 @@ run_pty() {
         # -q quiet, -e return child's exit code, -c command.
         printf '%s' "$input" | script -qec "bash $(printf '%q' "$script")" /dev/null
     elif has python3 && python3 -c 'import pty' 2>/dev/null; then
-        # The pty child is fed by the pty itself; stdin of this script is
-        # only data for the driver, so the python code comes from a file.
+        # pty.fork() gives the child a terminal for both stdin and stdout, so
+        # the prompts run interactively; answers are written into the pty
+        # master here (the script's own stdin is therefore not used).
         cat >"${SBX}/ptyrun.py" <<'EOP'
-import os, pty, sys
-script = sys.argv[1]
+import os, pty, sys, time
+script, answers = sys.argv[1], sys.argv[2].encode()
 pid, fd = pty.fork()
 if pid == 0:
     os.execvp("bash", ["bash", script])
 data = b""
-while True:
-    try:
-        chunk = os.read(fd, 4096)
-    except OSError:
-        break
-    if not chunk:
-        break
-    data += chunk
+
+def drain() -> bool:
+    """Read whatever is ready; False when the child is gone."""
+    global data
+    while True:
+        try:
+            chunk = os.read(fd, 4096)
+        except OSError:
+            return False
+        if not chunk:
+            return False
+        data += chunk
+
+# Wait for the first prompt, then answer the three questions.
+time.sleep(1.0)
+drain()
+os.write(fd, answers)
+deadline = time.time() + 30
+while time.time() < deadline and drain():
+    time.sleep(0.2)
 os.waitpid(pid, 0)
 sys.stdout.write(data.decode(errors="replace"))
 EOP
-        printf '%s' "$input" | python3 -I "${SBX}/ptyrun.py" "$script"
+        python3 -I "${SBX}/ptyrun.py" "$script" "$input"
     else
         return 1
     fi

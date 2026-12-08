@@ -6,6 +6,7 @@
 # unit and sysctl drop-in are all redirected into a sandbox; nothing outside
 # it changes. Also checks that no public address ever reaches the rules.
 set -uo pipefail
+exec >&2   # the NAT scripts write iptables chatter to stdout; keep ours visible
 # shellcheck source=tests/lib.sh
 . "$(dirname "$0")/lib.sh"
 
@@ -13,6 +14,7 @@ SBX="$(sandbox)"
 trap 'rm -rf -- "${SBX:?}"' EXIT
 export VPNBOX_ETC_DIR="${SBX}/etc" VPNBOX_STATE_DIR="${SBX}/state"
 
+trap 'nat_teardown >/dev/null 2>&1 || true; rm -rf -- "${SBX:?}"' EXIT
 if ! has iptables; then
     warn_skip "iptables not installed; NAT rule application skipped"
     summary
@@ -46,9 +48,8 @@ fi
 
 # nat_teardown covers the unit/sysctl paths above; the sandbox goes with it.
 trap 'nat_teardown >/dev/null 2>&1 || true; rm -rf -- "${SBX:?}"' EXIT
-
 # --- add a subnet ----------------------------------------------------------
-nat_add 10.99.0.0/24 >/dev/null 2>&1
+nat_add 10.99.0.0/24
 rc=$?
 if ((rc == 0)); then
     pass "nat_add succeeded"

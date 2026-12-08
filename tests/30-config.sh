@@ -49,8 +49,15 @@ assert_contains 'ListenPort = 51820' "${SBX}/wg0-plain.conf" \
 if has wg && has wg-quick; then
     if wg-quick strip "${SBX}/wg0.conf" >"${SBX}/wg0.stripped" 2>"${SBX}/strip.err"; then
         pass "wg-quick strip accepted the generated config"
-        assert_lacks 'Address' "${SBX}/wg0.stripped" \
-            "strip output is wg(8) syntax (no wg-quick Address key)"
+        # wg-quick(8) keeps Address in the stripped copy (it is applied by
+        # wg-quick on up, stripped out by syncconf); what must appear is the
+        # wg(8) key material and the listen port, and no wg-quick-only DNS.
+        assert_contains 'PrivateKey' "${SBX}/wg0.stripped" \
+            "strip output keeps the wg(8) key material"
+        assert_contains 'ListenPort' "${SBX}/wg0.stripped" \
+            "strip output keeps ListenPort"
+        assert_lacks 'DNS' "${SBX}/wg0.stripped" \
+            "strip output is wg(8) syntax (no wg-quick keys)"
     else
         fail "wg-quick strip rejected the generated config"
         cat "${SBX}/strip.err" >&2
