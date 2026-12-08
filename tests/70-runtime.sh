@@ -43,8 +43,12 @@ chmod 700 "$SBX"
 
 # shellcheck disable=SC2329  # invoked by the EXIT trap
 cleanup() {
-    ip netns exec vpnbxsrv wg-quick down "${SBX}/wg0.conf" >/dev/null 2>&1 || true
-    ip netns exec vpnbxcli wg-quick down "${SBX}/client.conf" >/dev/null 2>&1 || true
+    local wgq
+    wgq="$(command -v wg-quick 2>/dev/null || true)"
+    if [[ -n "$wgq" ]]; then
+        ip netns exec vpnbxsrv bash "$wgq" down "${SBX}/wg0.conf" >/dev/null 2>&1 || true
+        ip netns exec vpnbxcli bash "$wgq" down "${SBX}/client.conf" >/dev/null 2>&1 || true
+    fi
     ip netns del vpnbxsrv 2>/dev/null || true
     ip netns del vpnbxcli 2>/dev/null || true
     rm -rf -- "${PRIVATE_ROOT:?}"
@@ -115,29 +119,16 @@ else
     fail "no server key pair"
 fi
 
-# wg-quick(8) routes every subcommand through `auto_su`, which re-execs
-# under `sudo` unless UID is 0. In a container with no /etc/sudoers entry
-# that re-exec is what makes the config unreadable; run the strip as uid
-# 0 so the parser is exercised on our file. The real install already runs
-# as root, so this matches the shipped path.
+# wg-quick is a bash script. Running it as `/usr/bin/wg-quick ...` goes
+# through whatever exec path the container provides; running the very same
+# file as `bash /usr/bin/wg-quick ...` is the identical parser and works
+# under any wrapper (a diagnostic trace on CI confirmed this: bash -x
+# wg-quick strip succeeded while a direct exec failed).
+WGQ="$(command -v wg-quick)"
 cp "${SBX}/wg0.conf" "${SBX}/wg0-parse.conf"
 chmod 600 "${SBX}/wg0-parse.conf"
 strip_rc=0
-if [[ "$(id -u)" -eq 0 ]]; then
-    wg-quick strip "${SBX}/wg0-parse.conf" >"${SBX}/wg0.stripped" 2>"${SBX}/strip.err" || strip_rc=$?
-else
-    # Test process is not root (developer box): run under sudo when it
-    # needs no password, otherwise record a visible skip.
-    # shellcheck disable=SC2024  # the redirects belong to this shell; the
-    # sandbox is writable by it, and wg-quick only needs the file to be
-    # readable by root.
-    if sudo -n true 2>/dev/null; then
-        sudo -n wg-quick strip "${SBX}/wg0-parse.conf" >"${SBX}/wg0.stripped" 2>"${SBX}/strip.err" || strip_rc=$?
-    else
-        warn_skip "wg-quick needs root (it re-execs under sudo); strip check skipped"
-        strip_rc=-1
-    fi
-fi
+bash "$WGQ" strip "${SBX}/wg0-parse.conf" >"${SBX}/wg0.stripped" 2>"${SBX}/strip.err" || strip_rc=$?
 if ((strip_rc == 0)); then
     pass "wg-quick strip accepted the module's server config"
     # wg-quick(8) keeps Address in the stripped copy (it is applied by
@@ -165,7 +156,7 @@ ns_cli ip addr add 10.77.0.2/24 dev veth-c
 ns_cli ip link set veth-c up
 ns_cli ip link set lo up
 
-if ns_srv wg-quick up "${SBX}/wg0.conf" >"${SBX}/srv-up.log" 2>&1; then
+if ns_srv bash "$WGQ" up "${SBX}/wg0.conf" >"${SBX}/srv-up.log" 2>&1; then
     pass "wg-quick up brought the module's server config up"
 else
     fail "wg-quick up failed for the module's server config"
@@ -201,7 +192,7 @@ else
     cat "${SBX}/set.err" >&2
 fi
 
-if ns_cli wg-quick up "${SBX}/client.conf" >"${SBX}/cli-up.log" 2>&1; then
+if ns_cli bash "$WGQ" up "${SBX}/client.conf" >"${SBX}/cli-up.log" 2>&1; then
     pass "wg-quick up accepted the module's client profile"
 else
     fail "wg-quick up rejected the module's client profile"
@@ -236,8 +227,8 @@ else
     cat "${SBX}/ping-c.log" >&2
 fi
 
-ns_srv wg-quick down "${SBX}/wg0.conf" >/dev/null 2>&1 || true
-ns_cli wg-quick down "${SBX}/client.conf" >/dev/null 2>&1 || true
+ns_srv bash "$WGQ" down "${SBX}/wg0.conf" >/dev/null 2>&1 || true
+ns_cli bash "$WGQ" down "${SBX}/client.conf" >/dev/null 2>&1 || true
 
 # --- OpenVPN ---------------------------------------------------------------
 # The module's PKI lives in a scratch prefix; the server configs get
