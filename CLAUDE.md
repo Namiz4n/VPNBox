@@ -81,9 +81,10 @@ forces LF for `*.sh`, `*.yml`, `*.md`, `VERSION`, `LICENSE`).
 - CI: ShellCheck strict, `bash -n`, CR, dist-in-sync, menu width, pty prompts,
   registry, configs with a non-local public IP, NAT with real iptables, the
   five-release Docker matrix (`wg-quick strip`, real openvpn start), a
-  WireGuard netns handshake/ping test and the generated `.ovpn` connecting.
+  WireGuard netns handshake/ping test, and the generated `.ovpn` connecting
+  over UDP and over the TCP fallback.
 - Still to do: a throwaway-VPS run (long-term stability, real-provider NAT);
-  the OpenVPN TCP client test when a proxy scenario is available.
+  the TCP fallback behind an actual proxy that drops UDP.
 - Later: DNS tunnel server tool (pinned, checksum-verified binary; needs a
   domain with NS delegation and port 53 free); ocserv real certificate and a
   `camouflage` option.

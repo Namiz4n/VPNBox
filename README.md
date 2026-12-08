@@ -275,12 +275,11 @@ What the automated tests prove (every job in `.github/workflows/ci.yml`):
   every supported release.
 - WireGuard comes up with `wg-quick` in two network namespaces from the
   module's own configs, completes a handshake and pings in both directions.
-- The generated `.ovpn` connects to the running UDP instance and reaches
-  `Initialization Sequence Completed`; the TCP instance is started and
-  initializes, but the profile's TCP fallback is not yet driven end-to-end.
+- The generated `.ovpn` connects to the running UDP instance, and falls back
+  to the TCP instance (trying UDP first, as logged) when UDP is unavailable.
 
 What still needs a real VPS: long-running stability, NAT traversal through a
-provider's network, and the OpenVPN TCP fallback behind a proxy that blocks
+provider's network, and the TCP fallback behind an actual proxy that drops
 UDP. Run everything on a throwaway VPS, never on a production server first.
 
 ---
