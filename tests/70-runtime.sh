@@ -128,6 +128,11 @@ if ! wg-quick strip "${SBX}/wg0-parse.conf" >"${SBX}/wg0.stripped" 2>"${SBX}/str
     echo "debug: id=$(id -u) file=$(stat -c '%a %U:%G' "${SBX}/wg0-parse.conf" 2>&1 || true)" >&2
     echo "debug: dir=$(stat -c '%a %U:%G' "${SBX}" 2>&1 || true)" >&2
     echo "debug: read=$(head -1 "${SBX}/wg0-parse.conf" >/dev/null 2>&1 && echo yes || echo no)" >&2
+    echo "debug: $(dpkg-query -W -f='${Package} ${Version}' wireguard-tools 2>&1 || true)" >&2
+    echo "debug: wg-quick=$(command -v wg-quick)" >&2
+    echo "debug: --- bash -x trace of the failing call ---" >&2
+    bash -x "$(command -v wg-quick)" strip "${SBX}/wg0-parse.conf" >/dev/null 2>&1 || true
+    bash -x "$(command -v wg-quick)" strip "${SBX}/wg0-parse.conf" 2>&1 >/dev/null         | tail -25 >&2 || true
     summary
 fi
 pass "wg-quick strip accepted the module's server config"

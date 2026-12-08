@@ -56,8 +56,8 @@ if ((rc == 0)); then
 else
     fail "nat_add failed (rc=$rc)"
 fi
-assert_contains "10.99.0.0/24" "$(printf '%s' "$NAT_RULES_FILE")" "rules file records the subnet"
-assert_contains "$iface" "$(printf '%s' "$NAT_RULES_FILE")" "rules file records the default interface"
+assert_contains "10.99.0.0/24" "$NAT_RULES_FILE" "rules file records the subnet"
+assert_contains "$iface" "$NAT_RULES_FILE" "rules file records the default interface"
 if [[ -f "$NAT_UNIT_FILE" ]]; then pass "systemd oneshot unit written"; else fail "no systemd unit"; fi
 if [[ -f "$SYSCTL_FILE" ]] && grep -q '^net.ipv4.ip_forward = 1' "$SYSCTL_FILE"; then
     pass "ip_forward persisted in a sysctl drop-in"
@@ -106,16 +106,19 @@ assert_eq "1" "$n" "rules file has no duplicate line"
 
 # --- a second subnet, then removal ----------------------------------------
 nat_add 10.99.1.0/24
-assert_contains "10.99.1.0/24" "$(printf '%s' "$NAT_RULES_FILE")" "second subnet recorded"
+assert_contains "10.99.1.0/24" "$NAT_RULES_FILE" "second subnet recorded"
 # Both reservations exist at this point; only the delete below removes the
 # first one.
 nat_del 10.99.0.0/24 || true
-assert_lacks "10.99.0.0/24" "$(printf '%s' "$NAT_RULES_FILE")" "nat_del removed the first subnet"
-assert_contains "10.99.1.0/24" "$(printf '%s' "$NAT_RULES_FILE")"     "the second subnet's reservation stays"
+assert_lacks "10.99.0.0/24" "$NAT_RULES_FILE" "nat_del removed the first subnet"
+assert_contains "10.99.1.0/24" "$NAT_RULES_FILE" "the second subnet's reservation stays"
 # The live chain is rebuilt from the file on every apply; assert the file
-# drives it (the first subnet's live rule was checked above).
-live="$(iptables -t nat -S VPNBOX-NAT 2>/dev/null || true)"
-assert_contains "10.99.1.0/24" "$live" "the live chain matches the remaining reservation"
+# drives it (the first subnet's live rule was checked above). The chain is
+# written to a file because assert_contains greps a file, not a string.
+iptables -t nat -S VPNBOX-NAT >"${SBX}/live.txt" 2>/dev/null || true
+assert_contains "10.99.1.0/24" "${SBX}/live.txt" \
+    "the live chain matches the remaining reservation"
+assert_lacks "10.99.0.0/24" "${SBX}/live.txt" "the removed subnet is gone from the live chain"
 
 # --- teardown --------------------------------------------------------------
 nat_del 10.99.1.0/24 || true
