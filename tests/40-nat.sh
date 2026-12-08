@@ -105,9 +105,15 @@ n="$(grep -c '^10\.99\.0\.0/24' "$NAT_RULES_FILE" || true)"
 assert_eq "1" "$n" "rules file has no duplicate line"
 
 # --- a second subnet, then removal ----------------------------------------
-nat_add 10.99.1.0/24 >/dev/null 2>&1 || true
+nat_add 10.99.1.0/24
 assert_contains "10.99.1.0/24" "$(printf '%s' "$NAT_RULES_FILE")" "second subnet recorded"
-nat_del 10.99.0.0/24 >/dev/null 2>&1 || true
+if ! nat_del 10.99.0.0/24; then
+    fail "nat_del failed"
+fi
+echo "--- nat rules file after delete ---" >&2
+cat "$NAT_RULES_FILE" >&2 || true
+echo "--- live VPNBOX-NAT after delete ---" >&2
+iptables -t nat -S VPNBOX-NAT >&2 2>/dev/null || true
 assert_lacks "10.99.0.0/24" "$(printf '%s' "$NAT_RULES_FILE")" "nat_del removed the first subnet"
 assert_lacks "10.99.0.0/24" "$(printf '%s' "$(iptables -t nat -S VPNBOX-NAT 2>/dev/null)")" \
     "nat_del removed its live rule"
@@ -115,7 +121,7 @@ assert_contains "10.99.1.0/24" "$(printf '%s' "$(iptables -t nat -S VPNBOX-NAT 2
     "the second subnet's rule stays"
 
 # --- teardown --------------------------------------------------------------
-nat_del 10.99.1.0/24 >/dev/null 2>&1 || true
+nat_del 10.99.1.0/24 || true
 if iptables -t nat -S VPNBOX-NAT >/dev/null 2>&1; then
     fail "VPNBOX-NAT chain still exists after the last subnet was removed"
 else

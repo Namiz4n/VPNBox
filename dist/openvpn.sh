@@ -1260,11 +1260,13 @@ redact() {
 # (the manual documents multiple `remote` lines being tried in order).
 # --only udp|tcp limits a profile to one instance.
 
-VPNBOX_OVPN_DIR="/etc/openvpn/server"
-VPNBOX_OVPN_PKI="${VPNBOX_ETC}/openvpn/pki"
-VPNBOX_OVPN_CLIENT_DIR="${VPNBOX_ETC}/openvpn/clients"
-VPNBOX_OVPN_STATE="${VPNBOX_STATE}/openvpn"
-VPNBOX_OVPN_TLS_DIR="/etc/openvpn"
+# Every path is overridable: the test suite (and the per-release CI matrix)
+# redirects the whole set into a scratch prefix so nothing touches /etc.
+VPNBOX_OVPN_DIR="${VPNBOX_OVPN_DIR:-/etc/openvpn/server}"
+VPNBOX_OVPN_PKI="${VPNBOX_OVPN_PKI:-${VPNBOX_ETC}/openvpn/pki}"
+VPNBOX_OVPN_CLIENT_DIR="${VPNBOX_OVPN_CLIENT_DIR:-${VPNBOX_ETC}/openvpn/clients}"
+VPNBOX_OVPN_STATE="${VPNBOX_OVPN_STATE:-${VPNBOX_STATE}/openvpn}"
+VPNBOX_OVPN_TLS_DIR="${VPNBOX_OVPN_TLS_DIR:-/etc/openvpn}"
 VPNBOX_OVPN_IFACE_UDP="${VPNBOX_OVPN_IFACE_UDP:-vpnbox-udp}"
 VPNBOX_OVPN_IFACE_TCP="${VPNBOX_OVPN_IFACE_TCP:-vpnbox-tcp}"
 VPNBOX_OVPN_PORT_UDP="${VPNBOX_OVPN_PORT_UDP:-1194}"

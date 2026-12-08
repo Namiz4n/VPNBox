@@ -156,7 +156,7 @@ jobs:
 
           # The module's own PKI and renderers, nothing hand-written.
           set +e
-          VPNBOX_TEST_NO_DISPATCH=1 bash -c '
+          VPNBOX_TEST_NO_DISPATCH=1 bash -x -c '
             set -euo pipefail
             . ./dist/openvpn.sh
             ovpn_init_pki
@@ -167,7 +167,7 @@ jobs:
           set -e
           if ((gen_rc != 0)); then
             echo "::error::could not render the OpenVPN server configs"
-            find "$SBX" -maxdepth 2 -type f | head -20
+            find "$SBX" -maxdepth 3 | head -40
             exit 1
           fi
           ls -l "$VPNBOX_OVPN_DIR"

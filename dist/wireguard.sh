@@ -1263,10 +1263,10 @@ redact() {
 #   * WireGuard has no TCP mode (no such transport in the protocol); a TCP
 #     wrapper (udp2raw-style) is a possible later, optional feature.
 
-VPNBOX_WG_DIR="/etc/wireguard"
+VPNBOX_WG_DIR="${VPNBOX_WG_DIR:-/etc/wireguard}"
 VPNBOX_WG_IFACE="${VPNBOX_WG_IFACE:-wg0}"
-VPNBOX_WG_CLIENT_DIR="${VPNBOX_ETC}/wireguard/clients"
-VPNBOX_WG_STATE="${VPNBOX_STATE}/wireguard"
+VPNBOX_WG_CLIENT_DIR="${VPNBOX_WG_CLIENT_DIR:-${VPNBOX_ETC}/wireguard/clients}"
+VPNBOX_WG_STATE="${VPNBOX_WG_STATE:-${VPNBOX_STATE}/wireguard}"
 VPNBOX_WG_DEFAULT_PORT=51820
 VPNBOX_WG_DEFAULT_SUBNET="10.66.66.0/24"
 VPNBOX_WG_IPV6_SUBNET="fd42:42:42::/64"

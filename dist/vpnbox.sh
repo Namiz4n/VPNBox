@@ -1260,11 +1260,13 @@ redact() {
 # (the manual documents multiple `remote` lines being tried in order).
 # --only udp|tcp limits a profile to one instance.
 
-VPNBOX_OVPN_DIR="/etc/openvpn/server"
-VPNBOX_OVPN_PKI="${VPNBOX_ETC}/openvpn/pki"
-VPNBOX_OVPN_CLIENT_DIR="${VPNBOX_ETC}/openvpn/clients"
-VPNBOX_OVPN_STATE="${VPNBOX_STATE}/openvpn"
-VPNBOX_OVPN_TLS_DIR="/etc/openvpn"
+# Every path is overridable: the test suite (and the per-release CI matrix)
+# redirects the whole set into a scratch prefix so nothing touches /etc.
+VPNBOX_OVPN_DIR="${VPNBOX_OVPN_DIR:-/etc/openvpn/server}"
+VPNBOX_OVPN_PKI="${VPNBOX_OVPN_PKI:-${VPNBOX_ETC}/openvpn/pki}"
+VPNBOX_OVPN_CLIENT_DIR="${VPNBOX_OVPN_CLIENT_DIR:-${VPNBOX_ETC}/openvpn/clients}"
+VPNBOX_OVPN_STATE="${VPNBOX_OVPN_STATE:-${VPNBOX_STATE}/openvpn}"
+VPNBOX_OVPN_TLS_DIR="${VPNBOX_OVPN_TLS_DIR:-/etc/openvpn}"
 VPNBOX_OVPN_IFACE_UDP="${VPNBOX_OVPN_IFACE_UDP:-vpnbox-udp}"
 VPNBOX_OVPN_IFACE_TCP="${VPNBOX_OVPN_IFACE_TCP:-vpnbox-tcp}"
 VPNBOX_OVPN_PORT_UDP="${VPNBOX_OVPN_PORT_UDP:-1194}"
@@ -1960,10 +1962,10 @@ module_register openvpn "OpenVPN" "TLS VPN with UDP + TCP fallback, EC PKI and t
 #   * WireGuard has no TCP mode (no such transport in the protocol); a TCP
 #     wrapper (udp2raw-style) is a possible later, optional feature.
 
-VPNBOX_WG_DIR="/etc/wireguard"
+VPNBOX_WG_DIR="${VPNBOX_WG_DIR:-/etc/wireguard}"
 VPNBOX_WG_IFACE="${VPNBOX_WG_IFACE:-wg0}"
-VPNBOX_WG_CLIENT_DIR="${VPNBOX_ETC}/wireguard/clients"
-VPNBOX_WG_STATE="${VPNBOX_STATE}/wireguard"
+VPNBOX_WG_CLIENT_DIR="${VPNBOX_WG_CLIENT_DIR:-${VPNBOX_ETC}/wireguard/clients}"
+VPNBOX_WG_STATE="${VPNBOX_WG_STATE:-${VPNBOX_STATE}/wireguard}"
 VPNBOX_WG_DEFAULT_PORT=51820
 VPNBOX_WG_DEFAULT_SUBNET="10.66.66.0/24"
 VPNBOX_WG_IPV6_SUBNET="fd42:42:42::/64"

@@ -103,6 +103,7 @@ if ! wg_gen "${SBX}/wg0.conf" server; then
     cat "${SBX}/gen.log" >&2
     summary
 fi
+chmod 600 "${SBX}/wg0.conf" 2>/dev/null || true
 pass "module rendered the WireGuard server config"
 if [[ -s "${SBX}/server.pub" ]]; then
     pass "server key pair generated"
@@ -135,6 +136,9 @@ else
     tail -20 "${SBX}/srv-up.log" >&2
     summary
 fi
+# wg-quick(8) rewrites the file on up (strips Address/DNS, adds routes), so
+# validating the on-disk copy after `up` would test wg-quick's output, not
+# ours; the strip check above ran against the module's own file.
 assert_eq "51999" "$(ns_srv wg show wg0 listen-port 2>/dev/null)" \
     "server listens on the configured port"
 server_pub="$(ns_srv wg show wg0 public-key 2>/dev/null || true)"

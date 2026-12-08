@@ -53,7 +53,10 @@ module per protocol, bundled into single-file scripts.
 - `VPNBOX_TEST_STOP_BEFORE_CHANGES=1` — a guided flow exits just before its
   first system change (exercises every prompt and the whole plan).
 - `VPNBOX_ETC_DIR`, `VPNBOX_STATE_DIR` — redirect `/etc/vpnbox` and
-  `/var/lib/vpnbox` into a sandbox.
+  `/var/lib/vpnbox` into a sandbox. Module paths have the same treatment:
+  `VPNBOX_WG_DIR`, `VPNBOX_WG_CLIENT_DIR`, `VPNBOX_WG_STATE`,
+  `VPNBOX_OVPN_DIR`, `VPNBOX_OVPN_PKI`, `VPNBOX_OVPN_CLIENT_DIR`,
+  `VPNBOX_OVPN_STATE`, `VPNBOX_OVPN_TLS_DIR`.
 - `VPNBOX_TEST_NO_DISPATCH=1` — source a bundle without running its entry
   point, so tests call the generator functions directly.
 
