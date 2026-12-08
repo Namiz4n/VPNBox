@@ -115,9 +115,19 @@ else
     fail "no server key pair"
 fi
 
-if ! wg-quick strip "${SBX}/wg0.conf" >"${SBX}/wg0.stripped" 2>"${SBX}/strip.err"; then
+# wg-quick strip only parses; keep the module's 0600 file as-is for `up`,
+# but parse a readable copy (a real install runs strip as root, where 0600
+# is readable; the CI container runs the job as root too, yet the
+# generated file is written via mktemp's 0600 template -- so make the copy
+# explicit rather than depend on it).
+cp "${SBX}/wg0.conf" "${SBX}/wg0-parse.conf"
+chmod 644 "${SBX}/wg0-parse.conf"
+if ! wg-quick strip "${SBX}/wg0-parse.conf" >"${SBX}/wg0.stripped" 2>"${SBX}/strip.err"; then
     fail "wg-quick strip rejected the module's server config"
     cat "${SBX}/strip.err" >&2
+    echo "debug: id=$(id -u) file=$(stat -c '%a %U:%G' "${SBX}/wg0-parse.conf" 2>&1 || true)" >&2
+    echo "debug: dir=$(stat -c '%a %U:%G' "${SBX}" 2>&1 || true)" >&2
+    echo "debug: read=$(head -1 "${SBX}/wg0-parse.conf" >/dev/null 2>&1 && echo yes || echo no)" >&2
     summary
 fi
 pass "wg-quick strip accepted the module's server config"
