@@ -1,0 +1,423 @@
+name: CI
+
+# Every job runs plain shell steps; the only third-party action is the
+# pinned actions/checkout (full SHA, as required by the project rules).
+# A skipped test is always a visible ::warning::, never a silent pass.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------
+  # Static checks: ShellCheck, bash -n, CR bytes, dist in sync, the
+  # forbidden bootstrap patterns, the menu geometry, the prompt helpers
+  # through a pty, the registry and the rollback machinery.
+  # ---------------------------------------------------------------------
+  static:
+    name: Static checks + unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Show versions
+        run: |
+          set -euo pipefail
+          shellcheck --version
+          bash --version | head -1
+          python3 --version
+
+      - name: ShellCheck, syntax, CR, dist sync, bootstrap lint
+        run: bash tests/00-static.sh
+
+      - name: Menu geometry (every row exactly the same visible width)
+        run: bash tests/25-menu.sh
+
+      - name: Prompt helpers through a pseudo-terminal (stderr/stdout split)
+        run: bash tests/10-prompt.sh
+
+      - name: Registry, address helpers, port/subnet conflicts
+        run: bash tests/20-registry.sh
+
+      - name: Generated configs (public IP is not local)
+        run: bash tests/30-config.sh
+
+      - name: CLI contract and guided flows (stop before system changes)
+        run: bash tests/50-flows.sh
+
+      - name: Backups and rollback
+        run: bash tests/60-rollback.sh
+
+  # ---------------------------------------------------------------------
+  # The shared NAT mechanism against the real iptables, as root. The test
+  # builds and tears down its own chains in VPNBOX-NAT/MSS/FWD.
+  # ---------------------------------------------------------------------
+  nat:
+    name: NAT/forwarding rules (real iptables)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run the NAT test as root
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iptables iproute2 >/dev/null
+          sudo bash -c 'VPNBOX_TEST_ROOT=1 bash tests/40-nat.sh'
+
+  # ---------------------------------------------------------------------
+  # Per-release package + config validation in the official images.
+  # print-config for both modules is validated with the real tools:
+  # wg-quick strip for WireGuard, and the real openvpn 2.6 binary actually
+  # starting both generated server configs (needs NET_ADMIN + /dev/net/tun).
+  # ---------------------------------------------------------------------
+  os-matrix:
+    name: Config validators (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ matrix.image }}
+      options: --cap-add NET_ADMIN --device /dev/net/tun
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - ubuntu:22.04
+          - ubuntu:24.04
+          - ubuntu:26.04
+          - debian:12
+          - debian:13
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: OS and package policy
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          echo "=== ${PRETTY_NAME} ==="
+          apt-get update -qq
+          echo "=== apt-cache policy ==="
+          apt-cache policy wireguard-tools openvpn openssl qrencode iproute2 \
+            || true
+
+      - name: Preflight (every required package must have a candidate)
+        run: |
+          set -euo pipefail
+          rc=0
+          for pkg in wireguard-tools openvpn openssl; do
+            cand="$(apt-cache policy "$pkg" | awk '/Candidate:/ {print $2; exit}')"
+            printf '%-16s %s\n' "$pkg" "${cand:-(none)}"
+            if [[ -z "$cand" || "$cand" == "(none)" ]]; then
+              echo "::error::${pkg} has no install candidate on ${{ matrix.image }}"
+              rc=1
+            fi
+          done
+          [[ "$rc" -eq 0 ]]
+
+      - name: Install the real tools
+        run: |
+          set -euo pipefail
+          apt-get install -y -qq wireguard-tools openvpn openssl iproute2 \
+            iptables procps >/dev/null
+          apt-get install -y -qq qrencode >/dev/null 2>&1 \
+            || echo "::warning::qrencode is not installable on ${{ matrix.image }}; QR output will be disabled there"
+          wg --version
+          openvpn --version | head -1
+
+      - name: Module configs against the real parsers
+        run: bash tests/30-config.sh
+
+      - name: OpenVPN server configs really start
+        run: |
+          set -euo pipefail
+          export VPNBOX_TEST_ROOT=1
+          export SBX="$(mktemp -d)"
+          trap 'rm -rf "$SBX"' EXIT
+          export VPNBOX_ETC_DIR="$SBX/etc" VPNBOX_STATE_DIR="$SBX/state"
+          export VPNBOX_OVPN_PKI="$SBX/pki" VPNBOX_OVPN_TLS_DIR="$SBX/tls"
+          export VPNBOX_OVPN_DIR="$SBX/serverconf"
+          mkdir -p "$VPNBOX_OVPN_PKI" "$VPNBOX_OVPN_TLS_DIR" "$VPNBOX_OVPN_DIR" \
+                   "$VPNBOX_ETC_DIR/openvpn/clients" "$VPNBOX_STATE_DIR"
+
+          # The module's own PKI and renderers, nothing hand-written.
+          VPNBOX_TEST_NO_DISPATCH=1 bash -c '
+            . ./dist/openvpn.sh
+            ovpn_init_pki
+            ovpn_render_server "$VPNBOX_OVPN_IFACE_UDP" >"$VPNBOX_OVPN_DIR/vpnbox-udp.conf"
+            ovpn_render_server "$VPNBOX_OVPN_IFACE_TCP" >"$VPNBOX_OVPN_DIR/vpnbox-tcp.conf"
+          '
+
+          rc=0
+          for which in udp tcp; do
+            conf="$VPNBOX_OVPN_DIR/vpnbox-${which}.conf"
+            log="$SBX/openvpn-${which}.log"
+            set +e
+            timeout 35 openvpn --config "$conf" --verb 3 >"$log" 2>&1
+            set -e
+            if grep -q 'Initialization Sequence Completed' "$log"; then
+              echo "OpenVPN ${which}: reached 'Initialization Sequence Completed'"
+            else
+              echo "::error::OpenVPN ${which} did not initialize on ${{ matrix.image }}"
+              tail -40 "$log"
+              rc=1
+            fi
+          done
+          exit "$rc"
+
+  # ---------------------------------------------------------------------
+  # Functional tests: two WireGuard peers in network namespaces using ONLY
+  # the module's generated configs (handshake + ping both directions), and
+  # the module's .ovpn connecting to the UDP instance.
+  # The container is privileged because `ip netns add` mounts a namespace
+  # fs; it runs inside the disposable runner VM, never on a user machine.
+  # ---------------------------------------------------------------------
+  runtime:
+    name: Functional (WireGuard netns + OpenVPN client)
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:24.04
+      options: --privileged
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the real tools
+        run: |
+          set -euo pipefail
+          apt-get update -qq
+          apt-get install -y -qq wireguard-tools openvpn openssl iproute2 \
+            iputils-ping procps >/dev/null
+          wg --version
+          openvpn --version | head -1
+
+      - name: Runtime test
+        run: bash tests/70-runtime.sh
+
+  # ---------------------------------------------------------------------
+  # Legacy tools that stay untouched by the rewrite (ocserv, L2TP).
+  # ---------------------------------------------------------------------
+  ocserv-config:
+    name: Config validation (ocserv)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install ocserv
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ocserv
+
+      - name: Validate generated ocserv config with ocserv --test-config
+        run: |
+          set -euo pipefail
+          bash tools/ocserv.sh print-config > /tmp/ocserv-test.conf
+          echo "--- generated ocserv.conf ---"
+          cat /tmp/ocserv-test.conf
+          sudo mkdir -p /etc/ocserv/ssl
+          sudo openssl req -x509 -nodes -newkey rsa:2048 -days 30 \
+            -keyout /etc/ocserv/ssl/server-key.pem \
+            -out  /etc/ocserv/ssl/server-cert.pem \
+            -subj "/CN=vpn.local"
+          sudo touch /etc/ocserv/ocpasswd
+          sudo mkdir -p /run
+          set -o pipefail
+          rc=0
+          out="$(sudo ocserv -c /tmp/ocserv-test.conf --test-config 2>&1)" || rc=$?
+          echo "$out"
+          if [[ "$rc" -ne 0 ]]; then
+            echo "::error::ocserv --test-config exited with code $rc"
+            exit 1
+          fi
+          if echo "$out" | grep -qi 'unknown option'; then
+            echo "::error::ocserv --test-config reported an unknown option"
+            exit 1
+          fi
+          echo "ocserv config validated (exit 0, no unknown options)."
+
+  l2tp-validate:
+    name: L2TP/IPsec config validator (real software)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Report OS + strongSwan package policy
+        run: |
+          set -euo pipefail
+          echo "=== /etc/os-release ==="
+          cat /etc/os-release
+          sudo apt-get update
+          echo "=== apt-cache policy ==="
+          apt-cache policy strongswan strongswan-starter strongswan-swanctl charon-systemd xl2tpd ppp
+
+      - name: Install strongswan-starter (explicit) + xl2tpd + ppp
+        run: |
+          set -euo pipefail
+          # Same package set as tools/l2tp.sh (L2TP_PACKAGES). Do NOT rely on
+          # the `strongswan` metapackage: on Ubuntu 26.04 it resolves to
+          # charon-systemd + swanctl and installs no starter.
+          sudo apt-get install -y strongswan-starter strongswan-charon xl2tpd ppp
+          echo "=== installed strongSwan packages ==="
+          dpkg-query -W -f='${Package} ${Version} ${db:Status-Abbrev}\n' 'strongswan*' 'charon*' 2>/dev/null \
+              | awk '$3 ~ /^ii/ {print $1, $2}' || true
+
+      - name: Validate generated configs with the real starter + xl2tpd
+        run: bash .github/scripts/l2tp-validate.sh
+
+  l2tp-os-matrix:
+    # Authoritative package/support check for the README table. Each release
+    # runs in its official Docker image, so the result comes from that
+    # release's own apt indexes (no ad-hoc Packages downloads, no curl).
+    name: L2TP OS matrix (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'ubuntu:24.04', 'ubuntu:26.04', 'debian:12', 'debian:13']
+    container:
+      image: ${{ matrix.image }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      ROW: /tmp/l2tp-matrix-row.env
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: apt-get update, apt-cache policy, apt-cache depends strongswan
+        id: policy
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          echo "=== ${PRETTY_NAME} (${VERSION_CODENAME:-?}) ==="
+          apt-get update
+          echo "=== apt-cache policy strongswan strongswan-starter xl2tpd ppp ==="
+          apt-cache policy strongswan strongswan-starter xl2tpd ppp
+          echo "=== apt-cache depends strongswan ==="
+          apt-cache depends strongswan
+
+          # candidate VERSION and its archive/component for package $1.
+          cand_of() {
+            apt-cache policy "$1" | awk '/Candidate:/ {print $2; exit}'
+          }
+          comp_of() {
+            local c="$2"
+            apt-cache policy "$1" | awk -v c="$c" '
+              /Version table:/ { t = 1; next }
+              t && ($1 == c || ($1 == "***" && $2 == c)) { g = 1; next }
+              g && /:\/\// { print $3; exit }'
+          }
+          ss_cand="$(cand_of strongswan)"
+          st_cand="$(cand_of strongswan-starter)"
+          st_comp="(none)"
+          [[ "$st_cand" == "(none)" || -z "$st_cand" ]] || st_comp="$(comp_of strongswan-starter "$st_cand")"
+          ss_dep="(strongswan not available)"
+          if [[ -n "$ss_cand" && "$ss_cand" != "(none)" ]]; then
+            ss_show="$(apt-cache show "strongswan=${ss_cand}")"
+            ss_dep="$(awk '/^Depends: / {sub(/^Depends: /, ""); print; exit}' <<<"$ss_show")"
+          fi
+          # Does installing ONLY the metapackage (apt defaults) pull in
+          # strongswan-starter? Answered by apt's own resolver (simulation).
+          sim="$(apt-get install -s strongswan 2>&1 || true)"
+          if grep -qE '^Inst strongswan-starter( |$)' <<<"$sim"; then meta=Yes; else meta=No; fi
+          echo "=== apt-get install -s strongswan: strongSwan/charon packages it would install ==="
+          grep -E '^Inst (strongswan|charon|libcharon|libstrongswan)' <<<"$sim" || echo "(none)"
+          {
+            echo "OS_NAME='${PRETTY_NAME}'"
+            echo "ST_CAND='${st_cand}'"
+            echo "ST_COMP='${st_comp}'"
+            echo "SS_DEP='${ss_dep}'"
+            echo "META='${meta}'"
+          } > "$ROW"
+          echo "MATRIX ${{ matrix.image }}: strongswan-starter=${st_cand} [${st_comp}]  metapackage-pulls-starter=${meta}"
+          echo "MATRIX ${{ matrix.image }}: strongswan Depends: ${ss_dep}"
+
+      - name: "ubuntu:26.04 only: l2tp.sh refuses politely when universe is off"
+        if: matrix.image == 'ubuntu:26.04'
+        run: |
+          set -euo pipefail
+          # Must run BEFORE strongswan-starter is installed: an installed
+          # package stays visible to apt-cache via the dpkg status file.
+          src=/etc/apt/sources.list.d/ubuntu.sources
+          [[ -f "$src" ]] || { echo "::error::$src not found; cannot toggle universe"; ls -la /etc/apt/sources.list.d; exit 1; }
+          cp "$src" /tmp/ubuntu.sources.bak
+          sed -i -E '/^Components:/s/[[:space:]]+universe\b//' "$src"
+          grep -E '^Components:' "$src"
+          if grep -E '^Components:' "$src" | grep -qw universe; then
+            echo "::error::could not remove universe from $src"; exit 1
+          fi
+          rc=0
+          out="$(bash tools/l2tp.sh preflight 2>&1)" || rc=$?
+          printf '%s\n' "$out"
+          echo "[l2tp] preflight exit code without universe: $rc"
+          [[ "$rc" -ne 0 ]] \
+              || { echo "::error::l2tp.sh preflight succeeded without universe (expected a refusal)"; exit 1; }
+          grep -q "'universe' component is NOT enabled" <<<"$out" \
+              || { echo "::error::refusal does not explain that universe is disabled"; exit 1; }
+          grep -q 'add-apt-repository universe' <<<"$out" \
+              || { echo "::error::refusal does not tell the user how to enable universe"; exit 1; }
+          cp /tmp/ubuntu.sources.bak "$src"
+          apt-get update
+          echo "[l2tp] universe-off refusal: OK (non-zero exit + clear explanation); universe restored."
+
+      - name: Install strongswan-starter xl2tpd ppp (explicit)
+        id: install
+        run: |
+          set -euo pipefail
+          # Explicit package list = tools/l2tp.sh L2TP_PACKAGES; iproute2 and
+          # procps are test-harness tools (ip xfrm, pkill).
+          if ! apt-get install -y strongswan-starter strongswan-charon xl2tpd ppp iproute2 procps; then
+            echo "::error::${{ matrix.image }}: cannot install strongswan-starter/xl2tpd/ppp. If this release genuinely lacks strongswan-starter, mark it unsupported in README and keep l2tp.sh refusing there."
+            exit 1
+          fi
+          dpkg-query -W -f='${Package} ${Version}\n' strongswan-starter strongswan-charon xl2tpd ppp
+
+      - name: tools/l2tp.sh preflight (must accept this release)
+        id: preflight
+        run: bash tools/l2tp.sh preflight
+
+      - name: Validate generated configs with the real starter + xl2tpd
+        id: validate
+        run: bash .github/scripts/l2tp-validate.sh
+
+      - name: Matrix result
+        if: always()
+        run: |
+          set -euo pipefail
+          if [[ -f "$ROW" ]]; then
+            # shellcheck disable=SC1090
+            . "$ROW"
+          fi
+          line="| ${{ matrix.image }} | ${OS_NAME:-?} | ${ST_CAND:-?} | ${ST_COMP:-?} | ${META:-?} | install: ${{ steps.install.outcome }} / preflight: ${{ steps.preflight.outcome }} / validate: ${{ steps.validate.outcome }} |"
+          echo "MATRIX-RESULT $line"
+          echo "MATRIX-DEPENDS ${{ matrix.image }}: ${SS_DEP:-?}"
+          {
+            echo "| image | OS | strongswan-starter | archive/component | metapackage pulls starter? | steps |"
+            echo "|---|---|---|---|---|---|"
+            echo "$line"
+            echo ""
+            echo "\`strongswan\` Depends: \`${SS_DEP:-?}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
