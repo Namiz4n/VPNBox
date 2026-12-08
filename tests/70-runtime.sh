@@ -115,27 +115,44 @@ else
     fail "no server key pair"
 fi
 
-# wg-quick strip only parses; keep the module's 0600 file as-is for `up`,
-# but parse a readable copy (a real install runs strip as root, where 0600
-# is readable; the CI container runs the job as root too, yet the
-# generated file is written via mktemp's 0600 template -- so make the copy
-# explicit rather than depend on it).
+# wg-quick(8) routes every subcommand through `auto_su`, which re-execs
+# under `sudo` unless UID is 0. In a container with no /etc/sudoers entry
+# that re-exec is what makes the config unreadable; run the strip as uid
+# 0 so the parser is exercised on our file. The real install already runs
+# as root, so this matches the shipped path.
 cp "${SBX}/wg0.conf" "${SBX}/wg0-parse.conf"
-chmod 644 "${SBX}/wg0-parse.conf"
-if ! wg-quick strip "${SBX}/wg0-parse.conf" >"${SBX}/wg0.stripped" 2>"${SBX}/strip.err"; then
+chmod 600 "${SBX}/wg0-parse.conf"
+strip_rc=0
+if [[ "$(id -u)" -eq 0 ]]; then
+    wg-quick strip "${SBX}/wg0-parse.conf" >"${SBX}/wg0.stripped" 2>"${SBX}/strip.err" || strip_rc=$?
+else
+    # Test process is not root (developer box): run under sudo when it
+    # needs no password, otherwise record a visible skip.
+    # shellcheck disable=SC2024  # the redirects belong to this shell; the
+    # sandbox is writable by it, and wg-quick only needs the file to be
+    # readable by root.
+    if sudo -n true 2>/dev/null; then
+        sudo -n wg-quick strip "${SBX}/wg0-parse.conf" >"${SBX}/wg0.stripped" 2>"${SBX}/strip.err" || strip_rc=$?
+    else
+        warn_skip "wg-quick needs root (it re-execs under sudo); strip check skipped"
+        strip_rc=-1
+    fi
+fi
+if ((strip_rc == 0)); then
+    pass "wg-quick strip accepted the module's server config"
+    # wg-quick(8) keeps Address in the stripped copy (it is applied by
+    # wg-quick on up, stripped out by syncconf); what must appear is the
+    # wg(8) key material and the listen port, and no wg-quick-only DNS.
+    assert_contains 'PrivateKey' "${SBX}/wg0.stripped" \
+        "strip output keeps the wg(8) key material"
+    assert_contains 'ListenPort' "${SBX}/wg0.stripped" \
+        "strip output keeps ListenPort"
+    assert_lacks 'DNS' "${SBX}/wg0.stripped" \
+        "strip output is wg(8) syntax (no wg-quick keys)"
+elif ((strip_rc > 0)); then
     fail "wg-quick strip rejected the module's server config"
     cat "${SBX}/strip.err" >&2
-    echo "debug: id=$(id -u) file=$(stat -c '%a %U:%G' "${SBX}/wg0-parse.conf" 2>&1 || true)" >&2
-    echo "debug: dir=$(stat -c '%a %U:%G' "${SBX}" 2>&1 || true)" >&2
-    echo "debug: read=$(head -1 "${SBX}/wg0-parse.conf" >/dev/null 2>&1 && echo yes || echo no)" >&2
-    echo "debug: $(dpkg-query -W -f='${Package} ${Version}' wireguard-tools 2>&1 || true)" >&2
-    echo "debug: wg-quick=$(command -v wg-quick)" >&2
-    echo "debug: --- bash -x trace of the failing call ---" >&2
-    bash -x "$(command -v wg-quick)" strip "${SBX}/wg0-parse.conf" >/dev/null 2>&1 || true
-    bash -x "$(command -v wg-quick)" strip "${SBX}/wg0-parse.conf" 2>&1 >/dev/null         | tail -25 >&2 || true
-    summary
 fi
-pass "wg-quick strip accepted the module's server config"
 
 # veth pair between the namespaces.
 ip link add veth-s type veth peer name veth-c
