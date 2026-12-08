@@ -1449,8 +1449,26 @@ EOF
 # wg_clients_tsv -- header-less rows: name<TAB>v4<TAB>v6<TAB>pubkey<TAB>psk
 # The client's private key lives only in its config file under
 # VPNBOX_WG_CLIENT_DIR; the server only ever needs the public one.
+#
+# The IPv6 column is empty when the client has no IPv6 address. Bash's
+# `read` treats a tab in IFS as whitespace, so the empty field would
+# collapse and shift every later column; rows are split explicitly instead.
 wg_read_clients() {
     [[ -r "$(wg_clients)" ]] && cat "$(wg_clients)" || true
+}
+
+# wg_split_row LINE -- sets WG_ROW_* from one clients.tsv row, field by
+# field, so an empty IPv6 column keeps its place.
+wg_split_row() {
+    local rest="$1"
+    WG_ROW_NAME="${rest%%$'\t'*}"
+    rest="${rest#*$'\t'}"
+    WG_ROW_V4="${rest%%$'\t'*}"
+    rest="${rest#*$'\t'}"
+    WG_ROW_V6="${rest%%$'\t'*}"
+    rest="${rest#*$'\t'}"
+    WG_ROW_PUB="${rest%%$'\t'*}"
+    WG_ROW_PSK="${rest#*$'\t'}"
 }
 
 wg_append_client() {
@@ -1476,11 +1494,13 @@ wg_next_offset() {
 
 # wg_render_full_server PRIV -- the complete wg0.conf including all peers.
 wg_render_full_server() {
-    local priv="$1" name v4 v6 pub psk
+    local priv="$1" line
     wg_render_server "$priv"
-    while IFS=$'\t' read -r name v4 v6 pub psk; do
-        [[ -n "${name:-}" ]] || continue
-        wg_render_peer "$name" "$pub" "$psk" "$v4" "$v6"
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        wg_split_row "$line"
+        wg_render_peer "$WG_ROW_NAME" "$WG_ROW_PUB" "$WG_ROW_PSK" \
+            "$WG_ROW_V4" "$WG_ROW_V6"
     done < <(wg_read_clients)
 }
 
@@ -1605,10 +1625,12 @@ wg_list_clients() {
         return 0
     fi
     printf '%-20s %-16s %-40s %s\n' NAME IPv4 IPv6 CREATED_BY_VPNBOX >&2
-    local name v4 v6 pub psk
-    while IFS=$'\t' read -r name v4 v6 pub psk; do
-        [[ -n "${name:-}" ]] || continue
-        printf '%-20s %-16s %-40s %s\n' "$name" "$v4" "${v6:-—}" "vpnbox" >&2
+    local line
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        wg_split_row "$line"
+        printf '%-20s %-16s %-40s %s\n' "$WG_ROW_NAME" "$WG_ROW_V4" \
+            "${WG_ROW_V6:-—}" "vpnbox" >&2
     done < <(wg_read_clients)
     return 0
 }
