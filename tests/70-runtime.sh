@@ -59,6 +59,21 @@ trap cleanup EXIT
 ns_srv() { ip netns exec vpnbxsrv "$@"; }
 ns_cli() { ip netns exec vpnbxcli "$@"; }
 
+# stop_openvpn CONF -- stop every openvpn running that config and wait until
+# none is left, so a later test cannot silently reuse a stale listener.
+stop_openvpn() {
+    local conf="$1" deadline=$(( $(date +%s) + 15 ))
+    pkill -f -- "openvpn --config ${conf}" 2>/dev/null || true
+    while (( $(date +%s) < deadline )); do
+        pgrep -f -- "openvpn --config ${conf}" >/dev/null 2>&1 || return 0
+        sleep 0.3
+    done
+    pkill -9 -f -- "openvpn --config ${conf}" 2>/dev/null || true
+    sleep 0.5
+    pgrep -f -- "openvpn --config ${conf}" >/dev/null 2>&1 && return 1
+    return 0
+}
+
 # wait_for_line FILE PATTERN TIMEOUT_SECONDS
 wait_for_line() {
     local file="$1" pattern="$2" deadline=$(( $(date +%s) + $3 ))
@@ -281,7 +296,7 @@ ovpn_boot() {
     fi
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
-    pkill -f "openvpn --config ${conf}" 2>/dev/null || true
+    stop_openvpn "$conf" || fail "OpenVPN ${which} instance would not stop"
 }
 
 ovpn_boot udp "${VPNBOX_OVPN_DIR}/vpnbox-udp.conf" "${SBX}/openvpn-udp.log"
@@ -315,13 +330,16 @@ if [[ -s "$profile" ]]; then
     fi
     kill "$srv_pid" 2>/dev/null || true
     wait "$srv_pid" 2>/dev/null || true
+    stop_openvpn "${VPNBOX_OVPN_DIR}/vpnbox-udp.conf"         || fail "the UDP instance kept running after the client test"
 else
     fail "module did not write the client .ovpn"
 fi
 
 # The TCP fallback, driven without a proxy: only the TCP instance runs, so
 # the profile's UDP remote is refused and the client must move on to the
-# TCP remote -- the exact path it takes when a network blocks UDP.
+# TCP remote -- the exact path a network blocking UDP takes. Nothing may
+# still be listening on UDP/1194 here, so the next start also fails loudly
+# if a previous instance survived.
 if [[ -s "$profile" ]]; then
     : >"${SBX}/tcp-server.log"
     ns_srv openvpn --config "${VPNBOX_OVPN_DIR}/vpnbox-tcp.conf" --verb 3 \
@@ -341,7 +359,7 @@ if [[ -s "$profile" ]]; then
         if wait_for_line "${SBX}/client-tcp.log" 'Initialization Sequence Completed' 40; then
             pass "the .ovpn profile fell back to TCP and initialized"
             udp_at="$(grep -nE 'UDPv4 link remote' "${SBX}/client-tcp.log" | head -1 | cut -d: -f1)"
-            tcp_at="$(grep -nE 'TCPv4.* link remote' "${SBX}/client-tcp.log" | head -1 | cut -d: -f1)"
+            tcp_at="$(grep -nE 'TCPv[46]_CLIENT link remote|TCPv[46].*link remote'                 "${SBX}/client-tcp.log" | head -1 | cut -d: -f1)"
             if [[ -n "$udp_at" && -n "$tcp_at" ]] && ((udp_at < tcp_at)); then
                 pass "the fallback tried UDP first, then TCP"
             else
@@ -360,6 +378,7 @@ if [[ -s "$profile" ]]; then
     fi
     kill "$tcp_srv_pid" 2>/dev/null || true
     wait "$tcp_srv_pid" 2>/dev/null || true
+    stop_openvpn "${VPNBOX_OVPN_DIR}/vpnbox-tcp.conf"         || fail "the TCP instance kept running after the fallback test"
 fi
 
 summary
