@@ -319,4 +319,47 @@ else
     fail "module did not write the client .ovpn"
 fi
 
+# The TCP fallback, driven without a proxy: only the TCP instance runs, so
+# the profile's UDP remote is refused and the client must move on to the
+# TCP remote -- the exact path it takes when a network blocks UDP.
+if [[ -s "$profile" ]]; then
+    : >"${SBX}/tcp-server.log"
+    ns_srv openvpn --config "${VPNBOX_OVPN_DIR}/vpnbox-tcp.conf" --verb 3 \
+        >"${SBX}/tcp-server.log" 2>&1 &
+    tcp_srv_pid=$!
+    if wait_for_line "${SBX}/tcp-server.log" 'Initialization Sequence Completed' 25; then
+        : >"${SBX}/client-tcp.log"
+        # openvpn(8): "The client will move on to the next host in the list,
+        # in the event of connection failure", and --server-poll-timeout is
+        # how long it waits for a reply before trying the next server. 5 s
+        # keeps the documented failover quick for UDP, which has no
+        # connection of its own; --connect-retry-max bounds each remote.
+        ns_cli openvpn --config "$profile" --verb 3 \
+            --server-poll-timeout 5 --connect-retry-max 1 \
+            >"${SBX}/client-tcp.log" 2>&1 &
+        cli_pid=$!
+        if wait_for_line "${SBX}/client-tcp.log" 'Initialization Sequence Completed' 40; then
+            pass "the .ovpn profile fell back to TCP and initialized"
+            udp_at="$(grep -nE 'UDPv4 link remote' "${SBX}/client-tcp.log" | head -1 | cut -d: -f1)"
+            tcp_at="$(grep -nE 'TCPv4.* link remote' "${SBX}/client-tcp.log" | head -1 | cut -d: -f1)"
+            if [[ -n "$udp_at" && -n "$tcp_at" ]] && ((udp_at < tcp_at)); then
+                pass "the fallback tried UDP first, then TCP"
+            else
+                fail "the fallback did not show UDP-then-TCP order"
+                grep -E 'link remote' "${SBX}/client-tcp.log" >&2 || true
+            fi
+        else
+            fail "the .ovpn profile did not connect over TCP"
+            tail -40 "${SBX}/client-tcp.log" >&2
+        fi
+        kill "$cli_pid" 2>/dev/null || true
+        wait "$cli_pid" 2>/dev/null || true
+    else
+        fail "TCP server for the fallback test did not start"
+        tail -30 "${SBX}/tcp-server.log" >&2
+    fi
+    kill "$tcp_srv_pid" 2>/dev/null || true
+    wait "$tcp_srv_pid" 2>/dev/null || true
+fi
+
 summary
