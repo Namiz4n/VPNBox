@@ -315,6 +315,9 @@ vpnbox_all_auto() {
     for proto in "${list[@]}"; do
         name="${VPNBOX_MODULE_PREFIX[$proto]}"
         info "=== ${VPNBOX_MODULE_TITLE[$proto]} ==="
+        # Each module owns its state under ${VPNBOX_STATE}/<module>, so a
+        # failure here cannot affect the next module's settings; the shared
+        # registry is written only after a module succeeds.
         "${name}_dispatch" install \
             || die "${VPNBOX_MODULE_TITLE[$proto]} failed; earlier modules stay installed."
     done

@@ -14,7 +14,7 @@ driver() {
     # generation time).
     cat >"${SBX}/driver.sh" <<EOS
 # shellcheck shell=bash
-cd "@@ROOT@" || exit 1
+cd "@@ROOT@@" || exit 1
 # shellcheck disable=SC1090
 VPNBOX_TEST_NO_DISPATCH=1 . ./dist/vpnbox.sh
 out_ask="\$(ask "Name" "default-name")"

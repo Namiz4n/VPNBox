@@ -155,12 +155,22 @@ jobs:
                    "$VPNBOX_ETC_DIR/openvpn/clients" "$VPNBOX_STATE_DIR"
 
           # The module's own PKI and renderers, nothing hand-written.
+          set +e
           VPNBOX_TEST_NO_DISPATCH=1 bash -c '
+            set -euo pipefail
             . ./dist/openvpn.sh
             ovpn_init_pki
             ovpn_render_server "$VPNBOX_OVPN_IFACE_UDP" >"$VPNBOX_OVPN_DIR/vpnbox-udp.conf"
             ovpn_render_server "$VPNBOX_OVPN_IFACE_TCP" >"$VPNBOX_OVPN_DIR/vpnbox-tcp.conf"
           '
+          gen_rc=$?
+          set -e
+          if ((gen_rc != 0)); then
+            echo "::error::could not render the OpenVPN server configs"
+            find "$SBX" -maxdepth 2 -type f | head -20
+            exit 1
+          fi
+          ls -l "$VPNBOX_OVPN_DIR"
 
           rc=0
           for which in udp tcp; do

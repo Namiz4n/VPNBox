@@ -69,6 +69,8 @@ mkdir -p "${SBX}/etc/wireguard" "${SBX}/state/wireguard" "${SBX}/clients"
 
 wg_gen() {
     # params: OUT_FILE MODE(server|client) [SERVER_PUB]
+    # $3 is only consulted in client mode; default it for set -u.
+    local server_pub="${3:-}"
     VPNBOX_TEST_NO_DISPATCH=1 VPNBOX_TEST_ROOT=1 \
     VPNBOX_ETC_DIR="$VPNBOX_ETC_DIR" VPNBOX_STATE_DIR="$VPNBOX_STATE_DIR" \
     bash -c '
@@ -89,7 +91,7 @@ wg_gen() {
                 wg_gen_keypair
                 printf "%s" "$WG_PUB" >"'"${SBX}/client.pub"'"
                 wg genpsk >"'"${SBX}/client.psk"'"
-                wg_render_client client "$WG_PRIV" "'"$3"'" \
+                wg_render_client client "$WG_PRIV" "'"$server_pub"'" \
                     "$(cat '"${SBX}/client.psk"')" 10.77.0.2 "" >"'"$1"'"
                 ;;
         esac
