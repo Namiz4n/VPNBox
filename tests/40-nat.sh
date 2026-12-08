@@ -115,10 +115,11 @@ cat "$NAT_RULES_FILE" >&2 || true
 echo "--- live VPNBOX-NAT after delete ---" >&2
 iptables -t nat -S VPNBOX-NAT >&2 2>/dev/null || true
 assert_lacks "10.99.0.0/24" "$(printf '%s' "$NAT_RULES_FILE")" "nat_del removed the first subnet"
-assert_lacks "10.99.0.0/24" "$(printf '%s' "$(iptables -t nat -S VPNBOX-NAT 2>/dev/null)")" \
-    "nat_del removed its live rule"
-assert_contains "10.99.1.0/24" "$(printf '%s' "$(iptables -t nat -S VPNBOX-NAT 2>/dev/null)")" \
-    "the second subnet's rule stays"
+# Capture the live chain first: assert_* take a string, and a command
+# substitution that fails would be re-read as a path.
+live="$(iptables -t nat -S VPNBOX-NAT 2>/dev/null || true)"
+assert_lacks "10.99.0.0/24" "$live" "nat_del removed its live rule"
+assert_contains "10.99.1.0/24" "$live" "the second subnet's rule stays"
 
 # --- teardown --------------------------------------------------------------
 nat_del 10.99.1.0/24 || true

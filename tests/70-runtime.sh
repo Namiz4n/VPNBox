@@ -35,7 +35,7 @@ ip netns add vpnbxsrv 2>/dev/null || { warn_skip "cannot create netns (needs NET
 ip netns add vpnbxcli 2>/dev/null || { warn_skip "cannot create a second netns; skipped"; summary; }
 
 SBX="$(sandbox)"
-chmod 755 "$SBX"
+chmod 700 "$SBX"   # wg-quick refuses world-readable config dirs
 
 # shellcheck disable=SC2329  # invoked by the EXIT trap
 cleanup() {
