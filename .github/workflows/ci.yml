@@ -1,0 +1,77 @@
+name: CI
+
+# Plain shell steps only; the only third-party action is the pinned
+# actions/checkout. A skipped check is always a visible ::warning::.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: Static checks + unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Versions
+        run: |
+          set -euo pipefail
+          shellcheck --version
+          bash --version | head -1
+          python3 --version
+      - name: Static (shellcheck, syntax, CR, dist sync, no legacy)
+        run: bash tests/00-static.sh
+      - name: Prompt helpers through a pty
+        run: bash tests/10-prompt.sh
+      - name: Registry and OS guard
+        run: bash tests/20-registry.sh
+      - name: Menu rendering
+        run: bash tests/25-menu.sh
+      - name: Generated configs (sandbox, stub binaries)
+        run: bash tests/30-config.sh
+      - name: Rollback
+        run: bash tests/40-rollback.sh
+      - name: Uninstall + shared sing-box lifecycle
+        run: bash tests/50-uninstall.sh
+      - name: User management (quota/expiry/accounting)
+        run: bash tests/60-users.sh
+      - name: Telegram bot (mocked API)
+        run: bash tests/70-bot.sh
+
+  os-matrix:
+    name: Config generation on ${{ matrix.os }}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: "debian:12", image: "debian:12" }
+          - { os: "debian:13", image: "debian:13" }
+          - { os: "ubuntu:22.04", image: "ubuntu:22.04" }
+          - { os: "ubuntu:24.04", image: "ubuntu:24.04" }
+          - { os: "ubuntu:26.04", image: "ubuntu:26.04" }
+    env:
+      VPNBOX_TEST_OS: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install test tools
+        run: |
+          set -euo pipefail
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            bash openssl python3 grep coreutils findutils procps
+      - name: Registry and OS guard
+        run: bash tests/20-registry.sh
+      - name: Generated configs (sandbox, stub binaries)
+        run: bash tests/30-config.sh
