@@ -61,7 +61,7 @@ PY
 : >"$SANDBOX/tg-requests.log"
 python3 "$SANDBOX/mock_tg.py" "$SANDBOX/tg-requests.log" 19191 &
 MOCK_PID=$!
-trap 'kill $MOCK_PID 2>/dev/null; rm -rf "$SANDBOX"' EXIT
+trap 'kill $MOCK_PID 2>/dev/null || true; rm -rf "$SANDBOX"' EXIT
 sleep 1
 export VPNBOX_TG_API_BASE="http://127.0.0.1:19191"
 export VPNBOX_BOT_TOKEN="123456:TEST-TOKEN-not-real"
@@ -108,4 +108,5 @@ assert_contains "$(bash dist/vpnbox.sh telegram status)" "not installed" \
   "bot status after uninstall"
 
 kill $MOCK_PID 2>/dev/null || true
+wait $MOCK_PID 2>/dev/null || true
 finish
